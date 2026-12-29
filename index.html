@@ -12,13 +12,12 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Ace Finance" />
-    <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials" />
+    <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="icon-192.png" sizes="192x192" />
     <!-- iOS fetches the Home Screen icon without the Access session cookie, so it
          must come from the public host; otherwise it falls back to a letter tile. -->
-    <link rel="apple-touch-icon" sizes="180x180" href="https://finance-assets.zlauder.dev/icon-180.png" />
-    <link rel="apple-touch-icon" sizes="192x192" href="https://finance-assets.zlauder.dev/icon-192.png" />
-    <link rel="apple-touch-icon" sizes="512x512" href="https://finance-assets.zlauder.dev/icon-512.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
     <style>
       :root {
         --bg: #050806;
@@ -2182,7 +2181,7 @@
     <!-- Tablet pairing gate: shown when the app is opened on the tablet host without a paired device -->
     <div id="pairGate" class="pair-gate" role="dialog" aria-modal="true" aria-labelledby="pairGateTitle">
       <div class="pair-card">
-        <img class="pair-logo" src="https://finance-assets.zlauder.dev/icon-192.png" alt="Ace Finance" />
+        <img class="pair-logo" src="icon-192.png" alt="Ace Finance" />
         <h1 id="pairGateTitle" class="pair-title">Connect this tablet</h1>
         <p class="pair-text">
           On your phone, open <strong>finance.zlauder.dev/pair</strong> to get a code,
@@ -4038,6 +4037,7 @@
                 renderSavedPhotoManagerHtml() +
               "</div>" +
 
+              (LOCAL_ONLY ? "" :
               '<div class="panel">' +
                 '<h2 class="settings-title">Fire Tablet App</h2>' +
                 '<p class="settings-desc">Install Ace Finance on the Fire HD 10 as a real app: download the APK on the tablet, allow installs from Silk, then open it. Pair it here first so it skips the sign-in prompt.</p>' +
@@ -4048,7 +4048,7 @@
                 "</div>" +
                 '<div id="pairCodeBox"></div>' +
                 '<p class="pair-code-sub" style="margin-top:10px;">Code not showing? <a href="/pair" style="color:var(--accent-bright);">Open the pairing page</a>.</p>' +
-              "</div>" +
+              "</div>") +
 
               '<div class="panel">' +
                 '<h2 class="settings-title">Reset Data</h2>' +
