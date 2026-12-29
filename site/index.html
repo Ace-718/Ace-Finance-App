@@ -1,0 +1,4349 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Ace Finance</title>
+    <meta name="description" content="Personal dark-mode bill tracker and work/payday schedule planner." />
+    <meta property="og:title" content="Ace Finance" />
+    <meta property="og:description" content="Personal dark-mode bill tracker and work/payday schedule planner." />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#050806" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Ace Finance" />
+    <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials" />
+    <link rel="icon" href="icon-192.png" sizes="192x192" />
+    <!-- iOS fetches the Home Screen icon without the Access session cookie, so it
+         must come from the public host; otherwise it falls back to a letter tile. -->
+    <link rel="apple-touch-icon" sizes="180x180" href="https://finance-assets.zlauder.dev/icon-180.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="https://finance-assets.zlauder.dev/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="https://finance-assets.zlauder.dev/icon-512.png" />
+    <style>
+      :root {
+        --bg: #050806;
+        --bg-elevated: #0c120e;
+        --bg-card: #101713;
+        --bg-card-hover: #151f19;
+        --bg-input: #090e0b;
+        --border: rgba(154, 184, 164, 0.14);
+        --border-strong: rgba(154, 184, 164, 0.26);
+        --text: #edf5ef;
+        --text-secondary: #98ab9e;
+        --text-muted: #65786b;
+        --accent: #22c55e;
+        --accent-bright: #4ade80;
+        --accent-dim: rgba(34, 197, 94, 0.14);
+        --accent-border: rgba(34, 197, 94, 0.36);
+        --warn-text: #fcd34d;
+        --warn-bg: rgba(251, 191, 36, 0.14);
+        --warn-border: rgba(251, 191, 36, 0.36);
+        --danger: #ef4444;
+        --danger-text: #fca5a5;
+        --overdue-red: #ef4444;
+        --danger-bg: rgba(239, 68, 68, 0.16);
+        --danger-border: rgba(239, 68, 68, 0.42);
+        --work-brown: #c08457;
+        --work-text: #efc3a1;
+        --work-bg: rgba(192, 132, 87, 0.22);
+        --work-border: #c08457;
+        --payday-text: #86efac;
+        --payday-bg: rgba(34, 197, 94, 0.18);
+        --payday-border: rgba(34, 197, 94, 0.46);
+        --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        --radius-card: 16px;
+        --radius-sm: 10px;
+        --header-h: 54px;
+        --nav-h: 62px;
+        /* iOS standalone reports these; elsewhere they resolve to 0. */
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+        --safe-left: env(safe-area-inset-left, 0px);
+        --safe-right: env(safe-area-inset-right, 0px);
+      }
+
+      *, *::before, *::after {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: var(--bg);
+        color: var(--text);
+        font-family: var(--font-sans);
+        font-size: 15px;
+        line-height: 1.45;
+        letter-spacing: 0.01em;
+        min-height: 100dvh;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      button, input, textarea {
+        font-family: inherit;
+        color: inherit;
+      }
+
+      button {
+        cursor: pointer;
+        border: none;
+        background: none;
+        padding: 0;
+      }
+
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* App Shell */
+      .app-shell {
+        display: flex;
+        flex-direction: column;
+        min-height: 100dvh;
+      }
+
+      /* Sticky Top Header */
+      .top-header {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        height: calc(var(--header-h) + var(--safe-top));
+        padding-top: var(--safe-top);
+        background: rgba(5, 8, 6, 0.88);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .top-header-inner {
+        max-width: 1040px;
+        margin: 0 auto;
+        height: 100%;
+        padding: 0 calc(16px + var(--safe-right)) 0 calc(16px + var(--safe-left));
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .header-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .brand-title {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--text);
+        white-space: nowrap;
+      }
+
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .icon-btn {
+        min-width: 44px;
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 12px;
+        color: var(--text-secondary);
+        transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+      }
+
+      .icon-btn:hover {
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text);
+      }
+
+      .icon-btn:active {
+        transform: scale(0.95);
+      }
+
+      .btn-primary-sm {
+        min-height: 40px;
+        padding: 0 14px;
+        border-radius: 10px;
+        background: var(--accent);
+        color: #031207;
+        font-size: 13px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background-color 0.16s ease, transform 0.12s ease;
+      }
+
+      .btn-primary-sm:hover {
+        background: var(--accent-bright);
+      }
+
+      .btn-primary-sm:active {
+        transform: scale(0.97);
+      }
+
+      /* Main Content */
+      .main-content {
+        flex: 1;
+        width: 100%;
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 16px calc(16px + var(--safe-right)) calc(var(--nav-h) + 28px + var(--safe-bottom)) calc(16px + var(--safe-left));
+      }
+
+      @media (min-width: 768px) {
+        .main-content {
+          padding: 24px 24px calc(var(--nav-h) + 36px);
+        }
+      }
+
+      /* Bottom Navigation Bar */
+      .bottom-nav {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 40;
+        height: calc(var(--nav-h) + var(--safe-bottom));
+        padding-bottom: var(--safe-bottom);
+        padding-left: var(--safe-left);
+        padding-right: var(--safe-right);
+        background: rgba(8, 12, 9, 0.92);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-top: 1px solid var(--border);
+      }
+
+      .bottom-nav-inner {
+        max-width: 640px;
+        margin: 0 auto;
+        height: var(--nav-h);
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        align-items: center;
+      }
+
+      .nav-tab {
+        min-height: 48px;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        color: var(--text-muted);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        transition: color 0.16s ease;
+        position: relative;
+      }
+
+      .nav-tab svg {
+        width: 21px;
+        height: 21px;
+        transition: transform 0.16s ease;
+      }
+
+      .nav-tab.active {
+        color: var(--accent-bright);
+      }
+
+      .nav-tab.active svg {
+        transform: translateY(-1px);
+      }
+
+      /* Summary Strip */
+      .summary-bar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+
+      @media (min-width: 640px) {
+        .summary-bar {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+      }
+
+      .summary-stat {
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        padding: 14px 16px;
+      }
+
+      .summary-stat-tap {
+        width: 100%;
+        text-align: left;
+        font: inherit;
+        cursor: pointer;
+        transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+      }
+
+      .summary-stat-tap:hover {
+        background: var(--bg-card);
+        border-color: var(--border-strong);
+      }
+
+      .summary-stat-tap:active {
+        transform: scale(0.99);
+      }
+
+      .summary-value-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .summary-chevron {
+        color: var(--text-muted);
+        font-size: 22px;
+        line-height: 1;
+        flex-shrink: 0;
+      }
+
+      .summary-label {
+        font-size: 12px;
+        color: var(--text-secondary);
+        margin-bottom: 4px;
+      }
+
+      .summary-value {
+        font-size: 21px;
+        font-weight: 700;
+        color: var(--text);
+        letter-spacing: -0.02em;
+      }
+
+      .summary-value.accent {
+        color: var(--accent-bright);
+      }
+
+      .summary-value.danger {
+        color: var(--overdue-red);
+      }
+
+      /* Section Heading */
+      .section-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+
+      .section-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text-secondary);
+      }
+
+      .section-meta {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      /* Bill Groups */
+      .bill-group {
+        margin-bottom: 22px;
+      }
+
+      .bill-group:last-child {
+        margin-bottom: 0;
+      }
+
+      .bill-group .section-row {
+        margin-bottom: 4px;
+      }
+
+      .bill-group-summary {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-bottom: 10px;
+      }
+
+      /* Bills Grid / List */
+      .bills-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      @media (min-width: 768px) {
+        .bills-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+        }
+      }
+
+      /* Tablets and desktops have room for a third column. */
+      @media (min-width: 1080px) {
+        .bills-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+
+      .bill-card {
+        width: 100%;
+        text-align: left;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        padding: 14px;
+        min-height: 76px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+      }
+
+      .bill-card:hover {
+        background: var(--bg-card-hover);
+        border-color: var(--border-strong);
+      }
+
+      .bill-card:active {
+        transform: scale(0.99);
+      }
+
+      .bill-thumb {
+        width: 46px;
+        height: 46px;
+        border-radius: 12px;
+        flex-shrink: 0;
+        background: #141e18;
+        border: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        color: var(--accent-bright);
+        font-weight: 700;
+        font-size: 16px;
+      }
+
+      .bill-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .bill-mid {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .bill-name {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-bottom: 3px;
+      }
+
+      .bill-due-status {
+        font-size: 13px;
+        color: var(--text-secondary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .bill-due-status.urgent {
+        color: #fbbf24;
+      }
+
+      .bill-due-status.overdue {
+        color: var(--overdue-red);
+      }
+
+      .bill-right {
+        flex-shrink: 0;
+        text-align: right;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 3px;
+      }
+
+      .bill-amount {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--text);
+        white-space: nowrap;
+      }
+
+      .bill-side-date {
+        font-size: 12px;
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+
+      /* Empty State */
+      .empty-card {
+        background: var(--bg-elevated);
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius-card);
+        padding: 36px 20px;
+        text-align: center;
+      }
+
+      .empty-card h3 {
+        margin: 0 0 6px;
+        font-size: 16px;
+        color: var(--text);
+      }
+
+      .empty-card p {
+        margin: 0 0 18px;
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      /* Buttons */
+      .btn {
+        min-height: 44px;
+        padding: 0 18px;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        white-space: nowrap;
+        transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+      }
+
+      .btn:active {
+        transform: scale(0.98);
+      }
+
+      .btn-primary {
+        background: var(--accent);
+        color: #031207;
+        font-weight: 700;
+      }
+
+      .btn-primary:hover {
+        background: var(--accent-bright);
+      }
+
+      .btn-secondary {
+        background: var(--bg-card);
+        border: 1px solid var(--border-strong);
+        color: var(--text);
+      }
+
+      .btn-secondary:hover {
+        background: var(--bg-card-hover);
+      }
+
+      .btn-danger {
+        background: var(--danger-bg);
+        border: 1px solid var(--danger-border);
+        color: var(--danger-text);
+      }
+
+      .btn-danger:hover {
+        background: rgba(239, 68, 68, 0.24);
+      }
+
+      .btn-full {
+        width: 100%;
+      }
+
+      /* Detail & Form Containers */
+      .subview-wrap {
+        max-width: 680px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .panel {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        padding: 16px;
+      }
+
+      .detail-hero {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .detail-thumb {
+        width: 60px;
+        height: 60px;
+        border-radius: 14px;
+        flex-shrink: 0;
+        background: #141e18;
+        border: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        color: var(--accent-bright);
+        font-size: 22px;
+        font-weight: 700;
+      }
+
+      .detail-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .detail-hero-info {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .detail-title {
+        margin: 0 0 2px;
+        font-size: 20px;
+        font-weight: 700;
+        color: var(--text);
+        word-break: break-word;
+      }
+
+      .detail-status {
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      .detail-status.overdue {
+        color: var(--overdue-red);
+      }
+
+      .detail-status.urgent {
+        color: #fbbf24;
+      }
+
+      .detail-amount {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--accent-bright);
+        text-align: right;
+        flex-shrink: 0;
+      }
+
+      .detail-dates-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 14px;
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+      }
+
+      .detail-date-item {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .detail-date-label {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .detail-date-val {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .notes-body {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--text-secondary);
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .detail-actions-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      /* Form Styles */
+      .form-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .field-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+      }
+
+      @media (min-width: 520px) {
+        .field-row {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      .field label {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-secondary);
+      }
+
+      .input, .textarea {
+        width: 100%;
+        background: var(--bg-input);
+        border: 1px solid var(--border-strong);
+        border-radius: 12px;
+        padding: 11px 13px;
+        font-size: 15px;
+        color: var(--text);
+        min-height: 46px;
+        transition: border-color 0.16s ease;
+      }
+
+      .input:focus, .textarea:focus {
+        outline: none;
+        border-color: var(--accent);
+      }
+
+      .textarea {
+        min-height: 92px;
+        resize: vertical;
+      }
+
+      /* iOS gives date inputs an intrinsic width that ignores the field and
+         spills past the right edge; pin them to the same box as every other
+         input and left-align the text to match. */
+      input[type="date"] {
+        color-scheme: dark;
+        display: block;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        text-align: left;
+        -webkit-appearance: none;
+        appearance: none;
+      }
+
+      input[type="date"]::-webkit-date-and-time-value {
+        text-align: left;
+      }
+
+      /* Saved-bill dialog: the PAID stamp, then "Update Chronicle APP" */
+      /* Two classes deep so it beats the plain .modal-backdrop rules below. */
+      .modal-backdrop.save-modal-backdrop {
+        align-items: center;
+        padding: 20px;
+      }
+
+      /* Two classes deep: .modal-sheet sets its own padding and corner radius. */
+      .modal-sheet.save-sheet {
+        width: 100%;
+        max-width: 340px;
+        max-height: none;
+        overflow: visible;
+        border-radius: 24px;
+        padding: 26px 22px 22px;
+        text-align: center;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+        transform: translateY(10px) scale(0.96);
+      }
+
+      .modal-backdrop.save-modal-backdrop.open .save-sheet {
+        transform: translateY(0) scale(1);
+      }
+
+      .save-stamp {
+        width: 132px;
+        height: 132px;
+        margin: 0 auto 18px;
+        filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.45));
+      }
+
+      .save-stamp.play {
+        animation: stampIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+
+      @keyframes stampIn {
+        from { transform: scale(1.35) rotate(-6deg); opacity: 0; }
+        to { transform: scale(1) rotate(0deg); opacity: 1; }
+      }
+
+      .save-title {
+        margin: 0 0 22px;
+        font-size: 19px;
+        font-weight: 800;
+        letter-spacing: 0.01em;
+        color: var(--text);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .save-stamp.play { animation: none; }
+      }
+
+      /* Photo Upload */
+      .photo-upload-row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+
+      .photo-preview {
+        width: 64px;
+        height: 64px;
+        border-radius: 14px;
+        background: #141e18;
+        border: 1px solid var(--border-strong);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        color: var(--text-muted);
+        flex-shrink: 0;
+      }
+
+      .photo-preview img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .photo-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      /* Saved photo library: reuse strip in the bill form */
+      .saved-photo-block {
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px dashed var(--border);
+      }
+
+      .saved-photo-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 9px;
+      }
+
+      .saved-photo-title {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+      }
+
+      .saved-photo-count {
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1;
+        padding: 3px 7px;
+        border-radius: 999px;
+        background: rgba(74, 222, 128, 0.14);
+        color: var(--accent-bright);
+      }
+
+      .saved-photo-strip {
+        display: flex;
+        gap: 10px;
+        overflow-x: auto;
+        padding: 2px 2px 6px;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+
+      .saved-photo-strip::-webkit-scrollbar {
+        display: none;
+      }
+
+      .saved-photo-thumb {
+        position: relative;
+        flex: 0 0 auto;
+        width: 54px;
+        height: 54px;
+        padding: 0;
+        border-radius: 14px;
+        border: 2px solid var(--border-strong);
+        background: #141e18;
+        overflow: hidden;
+        cursor: pointer;
+      }
+
+      .saved-photo-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .saved-photo-thumb.is-active {
+        border-color: var(--accent-bright);
+        box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.25);
+      }
+
+      .saved-photo-tick {
+        position: absolute;
+        right: 3px;
+        bottom: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--accent-bright);
+        color: #05230f;
+        font-size: 11px;
+        font-weight: 900;
+        line-height: 16px;
+        text-align: center;
+      }
+
+      .saved-photo-hint,
+      .saved-photo-empty {
+        margin: 8px 0 0;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--text-muted);
+      }
+
+      /* Saved photo library: Settings manager */
+      .saved-photo-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .saved-photo-card {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 9px;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        background: #0d1410;
+      }
+
+      .saved-photo-card img {
+        width: 48px;
+        height: 48px;
+        flex-shrink: 0;
+        object-fit: cover;
+        border-radius: 11px;
+        background: #141e18;
+        display: block;
+      }
+
+      .saved-photo-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+        flex: 1;
+      }
+
+      .saved-photo-name {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .saved-photo-used {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .saved-photo-delete {
+        flex-shrink: 0;
+        min-height: 34px;
+        padding: 0 12px;
+        font-size: 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(248, 113, 113, 0.4);
+        background: rgba(248, 113, 113, 0.1);
+        color: #f87171;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .file-input-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      /* Pill Badges — Consistent across Main Calendar, Mini-Calendar, and Day Modal */
+      .badge-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 999px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        line-height: 1;
+        user-select: none;
+      }
+
+      .badge-off {
+        background: var(--danger-bg);
+        border: 1px solid var(--danger-border);
+        color: var(--danger-text);
+      }
+
+      .badge-work {
+        background: var(--work-bg);
+        border: 1px solid var(--work-border);
+        color: var(--work-text);
+      }
+
+      .badge-payday {
+        background: var(--payday-bg);
+        border: 1px solid var(--payday-border);
+        color: var(--payday-text);
+      }
+
+      /* Main Calendar */
+      .calendar-layout {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .cal-header-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .cal-month-title {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--text);
+        letter-spacing: -0.01em;
+      }
+
+      .cal-nav-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .cal-nav-btn {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 10px;
+        border-radius: 10px;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        color: var(--text-secondary);
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background-color 0.16s ease, color 0.16s ease;
+      }
+
+      .cal-nav-btn:hover {
+        background: var(--bg-card-hover);
+        color: var(--text);
+      }
+
+      .cal-legend-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 10px 14px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+      }
+
+      .cal-legend-items {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .cal-legend-items .badge-pill {
+        font-size: 11px;
+        padding: 4px 9px;
+      }
+
+      .cal-counts {
+        font-size: 12px;
+        color: var(--text-secondary);
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .cal-grid-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        padding: 8px 6px;
+      }
+
+      @media (min-width: 640px) {
+        .cal-grid-card {
+          padding: 14px;
+        }
+      }
+
+      .cal-weekdays {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 2px;
+        margin-bottom: 6px;
+      }
+
+      @media (min-width: 640px) {
+        .cal-weekdays {
+          gap: 4px;
+        }
+      }
+
+      .cal-weekday {
+        text-align: center;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-muted);
+        padding: 4px 0;
+      }
+
+      .cal-days {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 2px;
+      }
+
+      @media (min-width: 640px) {
+        .cal-days {
+          gap: 4px;
+        }
+      }
+
+      .cal-cell {
+        min-height: 68px;
+        min-width: 0;
+        padding: 5px 1px;
+        border-radius: 10px;
+        background: var(--bg-elevated);
+        border: 1px solid transparent;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        gap: 4px;
+        text-align: left;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+      }
+
+      @media (min-width: 640px) {
+        .cal-cell {
+          min-height: 84px;
+          padding: 6px 5px;
+          gap: 5px;
+        }
+      }
+
+      .cal-cell:hover {
+        background: var(--bg-card-hover);
+        border-color: var(--border-strong);
+      }
+
+      .cal-cell.outside {
+        opacity: 0.34;
+      }
+
+      .cal-cell.today {
+        border-color: var(--accent-border);
+        background: rgba(34, 197, 94, 0.06);
+      }
+
+      .cal-cell-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 2px;
+        padding: 0 3px;
+      }
+
+      .cal-day-num {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text);
+        line-height: 1;
+      }
+
+      .cal-cell.today .cal-day-num {
+        color: var(--accent-bright);
+      }
+
+      .cal-bill-marker {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--accent-bright);
+        flex-shrink: 0;
+      }
+
+      .cal-badges {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        margin-top: 1px;
+      }
+
+      .cal-badges .badge-pill {
+        width: max-content;
+        white-space: nowrap;
+        font-size: clamp(6px, 1.65vw, 9px);
+        letter-spacing: 0;
+        padding: 2px 3px;
+      }
+
+      @media (min-width: 640px) {
+        .cal-badges .badge-pill {
+          font-size: 9.5px;
+          letter-spacing: 0.01em;
+          padding: 3px 6px;
+        }
+      }
+
+      /* Bill form calendar: reuses the mini-calendar look, adds draft date states */
+      .mini-cal-cell.is-draft-side {
+        border-color: #fcd34d;
+        background: rgba(251, 191, 36, 0.12);
+      }
+
+      .mini-cal-cell.is-draft-due {
+        border-color: var(--accent);
+        background: rgba(34, 197, 94, 0.16);
+        box-shadow: inset 0 0 0 1px var(--accent);
+      }
+
+      .mini-cal-cell.is-draft-due .mini-cal-num {
+        color: var(--accent-bright);
+        font-weight: 700;
+      }
+
+      .mini-cal-cell.is-draft-side .mini-cal-num {
+        color: #fcd34d;
+        font-weight: 700;
+      }
+
+      .mini-cal-cell.is-today .mini-cal-num {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .day-bill-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+
+      .day-bill-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 3px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid var(--border-strong);
+        background: var(--bg-elevated);
+        text-align: left;
+        transition: border-color 0.14s ease, background-color 0.14s ease;
+      }
+
+      .day-bill-btn .day-bill-label {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--text);
+      }
+
+      .day-bill-btn .day-bill-val {
+        font-size: 11px;
+        color: var(--text-muted);
+        font-family: var(--font-mono);
+      }
+
+      .day-bill-btn[aria-pressed="true"].is-due {
+        border-color: var(--accent);
+        background: rgba(34, 197, 94, 0.12);
+      }
+
+      .day-bill-btn[aria-pressed="true"].is-side {
+        border-color: #fcd34d;
+        background: rgba(251, 191, 36, 0.12);
+      }
+
+      .day-bill-hint {
+        grid-column: 1 / -1;
+        font-size: 11.5px;
+        color: var(--text-muted);
+        text-align: center;
+        margin-top: -2px;
+      }
+
+      /* Compact Synced Mini-Calendar in Bill Detail */
+      .mini-cal-panel {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        padding: 10px 6px;
+      }
+
+      @media (min-width: 640px) {
+        .mini-cal-panel {
+          padding: 12px;
+        }
+      }
+
+      .mini-cal-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+        padding: 0 4px;
+      }
+
+      .mini-cal-title-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .mini-cal-month {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--text);
+        white-space: nowrap;
+      }
+
+      .mini-cal-sub {
+        font-size: 11px;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .mini-cal-nav {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+
+      .mini-cal-btn {
+        min-width: 34px;
+        min-height: 34px;
+        border-radius: 8px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+        color: var(--text-secondary);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+      }
+
+      .mini-cal-btn:hover {
+        background: var(--bg-card-hover);
+        color: var(--text);
+      }
+
+      .mini-cal-weekdays {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 2px;
+        margin-bottom: 3px;
+      }
+
+      .mini-cal-weekday {
+        text-align: center;
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--text-muted);
+      }
+
+      .mini-cal-grid {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 2px;
+      }
+
+      @media (min-width: 640px) {
+        .mini-cal-weekdays,
+        .mini-cal-grid {
+          gap: 3px;
+        }
+      }
+
+      .mini-cal-cell {
+        min-height: 48px;
+        min-width: 0;
+        padding: 3px 1px;
+        border-radius: 8px;
+        background: var(--bg-elevated);
+        border: 1px solid transparent;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 2px;
+        transition: background-color 0.14s ease, border-color 0.14s ease;
+      }
+
+      .mini-cal-cell:hover {
+        background: var(--bg-card-hover);
+        border-color: var(--border-strong);
+      }
+
+      .mini-cal-cell.outside {
+        opacity: 0.3;
+      }
+
+      .mini-cal-cell.is-side-date {
+        border-color: rgba(251, 191, 36, 0.55);
+      }
+
+      .mini-cal-cell.is-due-date {
+        border-color: var(--accent);
+        background: rgba(34, 197, 94, 0.1);
+      }
+
+      .mini-cal-num {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        line-height: 1.1;
+      }
+
+      .mini-cal-cell.is-due-date .mini-cal-num {
+        color: var(--accent-bright);
+        font-weight: 700;
+      }
+
+      .mini-cal-cell.is-side-date .mini-cal-num {
+        color: #fcd34d;
+        font-weight: 700;
+      }
+
+      .mini-cal-badges {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        width: 100%;
+        align-items: center;
+      }
+
+      .mini-cal-badges .badge-pill {
+        width: max-content;
+        white-space: nowrap;
+        font-size: clamp(5.8px, 1.6vw, 8.5px);
+        letter-spacing: 0;
+        padding: 2px 3px;
+      }
+
+      @media (min-width: 640px) {
+        .mini-cal-badges .badge-pill {
+          font-size: 8.5px;
+          padding: 2px 5px;
+        }
+      }
+
+      .mini-cal-key {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border);
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      .mini-cal-markers {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .marker-dot {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        margin-right: 4px;
+        vertical-align: middle;
+      }
+
+      /* Settings */
+      .settings-stack {
+        max-width: 680px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .settings-title {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--text);
+      }
+
+      .settings-desc {
+        margin: 0 0 14px;
+        font-size: 13px;
+        color: var(--text-secondary);
+        line-height: 1.5;
+      }
+
+      .settings-btn-row {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      @media (min-width: 520px) {
+        .settings-btn-row {
+          flex-direction: row;
+        }
+      }
+
+      .settings-meta-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .settings-meta-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--border);
+        font-size: 14px;
+      }
+
+      .settings-meta-item:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+      }
+
+      .settings-meta-label {
+        color: var(--text-secondary);
+      }
+
+      .settings-meta-val {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+        color: var(--text);
+        text-align: right;
+      }
+
+      .sync-status-line {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .sync-status-line.is-synced {
+        color: var(--accent-bright);
+      }
+
+      .sync-status-line.is-warn {
+        color: var(--warn-text);
+      }
+
+      .sync-status-line.is-error {
+        color: var(--danger-text);
+      }
+
+      .sync-status-line.is-muted {
+        color: var(--text-secondary);
+      }
+
+      .sync-room-form {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border);
+        flex-wrap: wrap;
+      }
+
+      .sync-room-form .input {
+        flex: 1;
+        min-width: 180px;
+        min-height: 42px;
+        padding: 8px 12px;
+        font-size: 13px;
+      }
+
+      .sync-room-form .btn {
+        min-height: 42px;
+        padding: 0 14px;
+        font-size: 13px;
+      }
+
+      .sync-note {
+        margin: 10px 0 0;
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.45;
+      }
+
+      /* Modal Backdrop & Dialog */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: rgba(2, 4, 3, 0.78);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding: 0;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.18s ease;
+      }
+
+      .modal-backdrop.open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      @media (min-width: 560px) {
+        .modal-backdrop {
+          align-items: center;
+          padding: 20px;
+        }
+      }
+
+      .modal-sheet {
+        width: 100%;
+        max-width: 440px;
+        max-height: 88dvh;
+        overflow-y: auto;
+        background: #0e1511;
+        border: 1px solid var(--border-strong);
+        border-radius: 22px 22px 0 0;
+        padding: 18px 18px calc(20px + var(--safe-bottom));
+        transform: translateY(18px);
+        transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      @media (min-width: 560px) {
+        .modal-sheet {
+          border-radius: 20px;
+          padding: 20px;
+          transform: translateY(8px) scale(0.98);
+        }
+      }
+
+      .modal-backdrop.open .modal-sheet {
+        transform: translateY(0) scale(1);
+      }
+
+      .modal-handle {
+        width: 38px;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.18);
+        margin: 0 auto 14px;
+      }
+
+      @media (min-width: 560px) {
+        .modal-handle {
+          display: none;
+        }
+      }
+
+      .modal-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+
+      .modal-title {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 700;
+        color: var(--text);
+      }
+
+      .modal-subtitle {
+        margin: 3px 0 0;
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      /* Day Modal Toggle Controls */
+      .toggle-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+
+      .day-toggle-btn {
+        width: 100%;
+        min-height: 54px;
+        padding: 10px 14px;
+        border-radius: 14px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        text-align: left;
+        transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+      }
+
+      .day-toggle-btn:hover {
+        background: var(--bg-card-hover);
+      }
+
+      .day-toggle-btn:active {
+        transform: scale(0.99);
+      }
+
+      .day-toggle-btn[aria-pressed="true"].is-off {
+        border-color: var(--danger-border);
+        background: rgba(239, 68, 68, 0.1);
+      }
+
+      .day-toggle-btn[aria-pressed="true"].is-work {
+        border-color: var(--work-border);
+        background: rgba(192, 132, 87, 0.12);
+      }
+
+      .day-toggle-btn[aria-pressed="true"].is-payday {
+        border-color: var(--payday-border);
+        background: rgba(34, 197, 94, 0.1);
+      }
+
+      .day-toggle-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .day-toggle-left .badge-pill {
+        font-size: 11px;
+        padding: 5px 10px;
+      }
+
+      .day-toggle-hint {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .switch-track {
+        width: 42px;
+        height: 24px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+        padding: 3px;
+        display: flex;
+        align-items: center;
+        transition: background-color 0.18s ease;
+        flex-shrink: 0;
+      }
+
+      .switch-thumb {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #98ab9e;
+        transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.18s ease;
+      }
+
+      .day-toggle-btn[aria-pressed="true"] .switch-thumb {
+        transform: translateX(18px);
+        background: #ffffff;
+      }
+
+      .day-toggle-btn[aria-pressed="true"].is-off .switch-track {
+        background: var(--danger);
+      }
+
+      .day-toggle-btn[aria-pressed="true"].is-work .switch-track {
+        background: var(--work-brown);
+      }
+
+      .day-toggle-btn[aria-pressed="true"].is-payday .switch-track {
+        background: var(--accent);
+      }
+
+      .modal-bills-list {
+        border-top: 1px solid var(--border);
+        padding-top: 12px;
+        margin-bottom: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .modal-bills-heading {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+      }
+
+      .modal-bill-chip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 11px;
+        border-radius: 10px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+        font-size: 13px;
+        text-align: left;
+      }
+
+      .modal-bill-chip:hover {
+        border-color: var(--border-strong);
+      }
+
+      /* Tablet pairing gate */
+      .pair-gate {
+        position: fixed;
+        inset: 0;
+        z-index: 90;
+        background: var(--bg);
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+
+      .pair-gate.open {
+        display: flex;
+      }
+
+      .pair-card {
+        width: 100%;
+        max-width: 420px;
+        background: var(--bg-card);
+        border: 1px solid var(--border-strong);
+        border-radius: 20px;
+        padding: 26px 22px;
+        text-align: center;
+      }
+
+      .pair-logo {
+        width: 72px;
+        height: 72px;
+        margin: 0 auto 16px;
+        display: block;
+      }
+
+      .pair-title {
+        margin: 0 0 8px;
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+
+      .pair-text {
+        margin: 0 0 16px;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--text-secondary);
+      }
+
+      .pair-input {
+        width: 100%;
+        text-align: center;
+        font-family: var(--font-mono);
+        font-size: 22px;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        padding: 14px 12px;
+        border-radius: 14px;
+        background: var(--bg-input);
+        border: 1px solid var(--border-strong);
+        color: var(--text);
+        margin-bottom: 12px;
+      }
+
+      .pair-input::placeholder {
+        letter-spacing: 0.08em;
+        font-size: 16px;
+        color: var(--text-muted);
+      }
+
+      .pair-apk-link {
+        display: inline-block;
+        margin-top: 14px;
+        font-size: 12.5px;
+        color: var(--text-muted);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      .pair-error {
+        min-height: 18px;
+        font-size: 12.5px;
+        color: var(--danger-text);
+        margin: 10px 0 0;
+      }
+
+      .pair-device-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--border);
+        font-size: 13.5px;
+      }
+
+      .pair-device-row:last-child {
+        border-bottom: none;
+      }
+
+      .pair-device-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .pair-device-name {
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .pair-device-sub {
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+
+      .pair-code {
+        font-family: var(--font-mono);
+        font-size: 30px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        color: var(--accent-bright);
+        padding: 12px 0 6px;
+        text-align: center;
+      }
+
+      .pair-code-sub {
+        text-align: center;
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-bottom: 10px;
+      }
+
+      /* Toast */
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: calc(var(--nav-h) + 16px + var(--safe-bottom));
+        transform: translate(-50%, 14px);
+        z-index: 80;
+        background: #142219;
+        border: 1px solid var(--accent-border);
+        color: var(--text);
+        padding: 10px 16px;
+        border-radius: 12px;
+        font-size: 13px;
+        font-weight: 600;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.18s ease, transform 0.18s ease;
+        max-width: calc(100vw - 32px);
+        text-align: center;
+      }
+
+      .toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="top-header">
+        <div class="top-header-inner">
+          <div class="header-left">
+            <button id="headerBackBtn" class="icon-btn" type="button" aria-label="Back" style="display: none;">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6"></path>
+              </svg>
+            </button>
+            <h1 class="brand-title">Ace Finance</h1>
+          </div>
+          <div id="headerActions" class="header-actions"></div>
+        </div>
+      </header>
+
+      <main id="mainContent" class="main-content" aria-live="polite"></main>
+
+      <nav class="bottom-nav" aria-label="Primary navigation">
+        <div class="bottom-nav-inner">
+          <button class="nav-tab active" type="button" data-tab="bills" aria-label="Bills">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
+              <path d="M8 7h8"></path>
+              <path d="M8 11h8"></path>
+              <path d="M8 15h5"></path>
+            </svg>
+            <span>Bills</span>
+          </button>
+          <button class="nav-tab" type="button" data-tab="calendar" aria-label="Calendar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="18" height="18" x="3" y="4" rx="2"></rect>
+              <path d="M16 2v4"></path>
+              <path d="M8 2v4"></path>
+              <path d="M3 10h18"></path>
+            </svg>
+            <span>Calendar</span>
+          </button>
+          <button class="nav-tab" type="button" data-tab="settings" aria-label="Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+            <span>Settings</span>
+          </button>
+        </div>
+      </nav>
+    </div>
+
+    <!-- Day Modal -->
+    <div id="dayModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dayModalTitle">
+      <div class="modal-sheet">
+        <div class="modal-handle"></div>
+        <div class="modal-head">
+          <div>
+            <h2 id="dayModalTitle" class="modal-title"></h2>
+            <p id="dayModalSubtitle" class="modal-subtitle">Toggle schedule badges for this day</p>
+          </div>
+          <button id="dayModalClose" class="icon-btn" type="button" aria-label="Close modal">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18"></path>
+              <path d="m6 6 12 12"></path>
+            </svg>
+          </button>
+        </div>
+        <div id="dayModalBody"></div>
+      </div>
+    </div>
+
+    <!-- Due Within 7 Days Modal -->
+    <div id="dueSoonModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dueSoonModalTitle">
+      <div class="modal-sheet">
+        <div class="modal-handle"></div>
+        <div class="modal-head">
+          <div>
+            <h2 id="dueSoonModalTitle" class="modal-title">Due Within 7 Days</h2>
+            <p id="dueSoonModalSubtitle" class="modal-subtitle"></p>
+          </div>
+          <button id="dueSoonModalClose" class="icon-btn" type="button" aria-label="Close modal">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18"></path>
+              <path d="m6 6 12 12"></path>
+            </svg>
+          </button>
+        </div>
+        <div id="dueSoonModalBody"></div>
+      </div>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div id="confirmModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+      <div class="modal-sheet">
+        <div class="modal-handle"></div>
+        <div class="modal-head">
+          <div>
+            <h2 id="confirmModalTitle" class="modal-title"></h2>
+            <p id="confirmModalMessage" class="modal-subtitle"></p>
+          </div>
+        </div>
+        <div class="detail-actions-row" style="margin-top: 16px;">
+          <button id="confirmCancelBtn" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="confirmOkBtn" class="btn btn-danger" type="button">Confirm</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Shown after a bill is added or updated -->
+    <div id="saveModalBackdrop" class="modal-backdrop save-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="saveModalTitle">
+      <div class="modal-sheet save-sheet">
+        <div class="save-stamp" aria-hidden="true"></div>
+        <h2 id="saveModalTitle" class="save-title">Update Chronicle APP</h2>
+        <button id="saveModalOkBtn" class="btn btn-primary btn-full" type="button">Confirm</button>
+      </div>
+    </div>
+
+    <!-- Tablet pairing gate: shown when the app is opened on the tablet host without a paired device -->
+    <div id="pairGate" class="pair-gate" role="dialog" aria-modal="true" aria-labelledby="pairGateTitle">
+      <div class="pair-card">
+        <img class="pair-logo" src="https://finance-assets.zlauder.dev/icon-192.png" alt="Ace Finance" />
+        <h1 id="pairGateTitle" class="pair-title">Connect this tablet</h1>
+        <p class="pair-text">
+          On your phone, open <strong>finance.zlauder.dev/pair</strong> to get a code,
+          then type that 8-character code here. (The app's Settings &rsaquo; Fire Tablet App
+          page makes one too.)
+        </p>
+        <form id="pairForm">
+          <input id="pairCodeInput" class="pair-input" type="text" inputmode="text"
+                 autocomplete="off" autocapitalize="characters" spellcheck="false"
+                 maxlength="9" placeholder="XXXX-XXXX" aria-label="Pairing code" />
+          <button class="btn btn-primary btn-full" type="submit">Connect</button>
+        </form>
+        <p id="pairError" class="pair-error" role="status"></p>
+        <a class="pair-apk-link" href="ace-finance.apk" download>Download the tablet app (.apk)</a>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        // Cloud sync: the app talks to its own server (same origin) for
+        // cross-device sync. The server stores one JSON document in Postgres.
+        const DEFAULT_SYNC_ROOM_ID = "ace-finance";
+        const SYNC_API = "/api/state";
+        const LOCAL_ONLY = location.hostname.endsWith("github.io");
+        const SYNC_POLL_MS = 5000;
+
+        const STORAGE_KEY = "ace_finance_data_v1";
+        const ROOM_STORAGE_KEY = "ace_finance_room_id_v1";
+        const CLIENT_ID = "client_" + Math.random().toString(36).slice(2, 10);
+
+        const MONTHS = [
+          "January", "February", "March", "April", "May", "June",
+          "July", "August", "September", "October", "November", "December"
+        ];
+        const WEEKDAYS_FULL = [
+          "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
+        ];
+        const WEEKDAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+        // Helpers: Local Date Formatting & Parsing
+        function toISODate(date) {
+          const y = date.getFullYear();
+          const m = String(date.getMonth() + 1).padStart(2, "0");
+          const d = String(date.getDate()).padStart(2, "0");
+          return y + "-" + m + "-" + d;
+        }
+
+        function parseISODate(str) {
+          if (!str || typeof str !== "string") return null;
+          const parts = str.split("-");
+          if (parts.length !== 3) return null;
+          const y = Number(parts[0]);
+          const m = Number(parts[1]) - 1;
+          const d = Number(parts[2]);
+          if (Number.isNaN(y) || Number.isNaN(m) || Number.isNaN(d)) return null;
+          const dt = new Date(y, m, d);
+          if (dt.getFullYear() !== y || dt.getMonth() !== m || dt.getDate() !== d) return null;
+          return dt;
+        }
+
+        function addDays(date, days) {
+          const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+          copy.setDate(copy.getDate() + days);
+          return copy;
+        }
+
+        function todayStart() {
+          const now = new Date();
+          return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        }
+
+        function formatFullMonthDate(iso) {
+          const dt = parseISODate(iso);
+          if (!dt) return "Not set";
+          return MONTHS[dt.getMonth()] + " " + dt.getDate() + ", " + dt.getFullYear();
+        }
+
+        function formatDayModalTitle(iso) {
+          const dt = parseISODate(iso);
+          if (!dt) return iso;
+          return WEEKDAYS_FULL[dt.getDay()] + ", " + MONTHS[dt.getMonth()] + " " + dt.getDate() + ", " + dt.getFullYear();
+        }
+
+        function formatMoney(num) {
+          const val = Number(num);
+          if (Number.isNaN(val)) return "$0.00";
+          return val.toLocaleString("en-US", {
+            style: "currency",
+            currency: "USD",
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+          });
+        }
+
+        function getDueStatus(dueIso) {
+          const due = parseISODate(dueIso);
+          if (!due) return { text: "No due date", tone: "normal", diff: 99999 };
+          const today = todayStart();
+          const diff = Math.round((due.getTime() - today.getTime()) / 86400000);
+          if (diff === 0) return { text: "Due today", tone: "urgent", diff };
+          if (diff === 1) return { text: "Due in 1 day", tone: "urgent", diff };
+          if (diff > 1) return { text: "Due in " + diff + " days", tone: diff <= 3 ? "urgent" : "normal", diff };
+          if (diff === -1) return { text: "Overdue by 1 day", tone: "overdue", diff };
+          return { text: "Overdue by " + Math.abs(diff) + " days", tone: "overdue", diff };
+        }
+
+        // The main bills list is driven by the Money on the Side date, the date
+        // shown on each card. Fall back to the bill due date only if it is blank.
+        function getBillStatus(bill) {
+          return getDueStatus((bill && bill.moneyOnSideDate) || (bill && bill.dueDate));
+        }
+
+        function escapeHtml(str) {
+          return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        }
+
+        function makeId() {
+          return "bill_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+        }
+
+        function sanitizeRoomId(raw) {
+          const cleaned = String(raw || "")
+            .trim()
+            .replace(/[^a-zA-Z0-9_-]/g, "-")
+            .replace(/-+/g, "-")
+            .slice(0, 64);
+          return cleaned || DEFAULT_SYNC_ROOM_ID;
+        }
+
+        function getStoredRoomId() {
+          try {
+            const saved = localStorage.getItem(ROOM_STORAGE_KEY);
+            return sanitizeRoomId(saved || DEFAULT_SYNC_ROOM_ID);
+          } catch (e) {
+            return DEFAULT_SYNC_ROOM_ID;
+          }
+        }
+
+        // First launch starts empty: no sample bills, no pre-marked days.
+        function buildInitialData() {
+          return { bills: [], calendar: {} };
+        }
+
+        // Saved photo library entries: { id, data, name, addedAt }
+        function sanitizePhotos(rawList) {
+          if (!Array.isArray(rawList)) return [];
+          const seen = {};
+          const out = [];
+          rawList.forEach(function (p) {
+            if (!p || typeof p !== "object") return;
+            const data = typeof p.data === "string" && p.data.indexOf("data:image/") === 0 ? p.data : "";
+            if (!data || seen[data]) return;
+            seen[data] = true;
+            out.push({
+              id: typeof p.id === "string" && p.id ? p.id : makeId(),
+              data: data,
+              name: typeof p.name === "string" && p.name ? p.name.slice(0, 60) : "",
+              addedAt: Number(p.addedAt) || Date.now()
+            });
+          });
+          return out;
+        }
+
+        function sanitizeData(raw) {
+          const bills = Array.isArray(raw && raw.bills)
+            ? raw.bills.map(function (b) {
+                const photo = typeof b.photo === "string" && b.photo.indexOf("data:image/") === 0 ? b.photo : "";
+                return {
+                  id: typeof b.id === "string" && b.id ? b.id : makeId(),
+                  name: typeof b.name === "string" ? b.name : "Untitled Bill",
+                  amount: Number(b.amount) || 0,
+                  moneyOnSideDate: typeof b.moneyOnSideDate === "string" ? b.moneyOnSideDate : "",
+                  dueDate: typeof b.dueDate === "string" ? b.dueDate : "",
+                  notes: typeof b.notes === "string" ? b.notes : "",
+                  photo: photo
+                };
+              })
+            : [];
+
+          const calendar = {};
+          if (raw && raw.calendar && typeof raw.calendar === "object" && !Array.isArray(raw.calendar)) {
+            Object.keys(raw.calendar).forEach(function (k) {
+              if (!parseISODate(k)) return;
+              const entry = raw.calendar[k];
+              if (!entry || typeof entry !== "object") return;
+              const status = entry.status === "WORK" || entry.status === "OFF" ? entry.status : null;
+              const payday = Boolean(entry.payday);
+              if (status || payday) {
+                calendar[k] = { status: status, payday: payday };
+              }
+            });
+          }
+
+          return { bills: bills, calendar: calendar, photos: sanitizePhotos(raw && raw.photos) };
+        }
+
+        function loadLocalEnvelope() {
+          try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) {
+              const seeded = buildInitialData();
+              const envelope = {
+                bills: seeded.bills,
+                calendar: seeded.calendar,
+                updatedAt: 0,
+                seededOnly: false,
+                pendingSync: false
+              };
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
+              return envelope;
+            }
+            const parsed = JSON.parse(raw);
+            const clean = sanitizeData(parsed);
+            return {
+              bills: clean.bills,
+              calendar: clean.calendar,
+              photos: clean.photos,
+              updatedAt: Number(parsed && parsed.updatedAt) || 0,
+              seededOnly: Boolean(parsed && parsed.seededOnly),
+              pendingSync: Boolean(parsed && parsed.pendingSync)
+            };
+          } catch (err) {
+            return {
+              bills: [],
+              calendar: {},
+              photos: [],
+              updatedAt: 0,
+              seededOnly: false,
+              pendingSync: false
+            };
+          }
+        }
+
+        function persistToLocalStorage() {
+          try {
+            const envelope = {
+              bills: state.data.bills,
+              calendar: state.data.calendar,
+              photos: state.data.photos,
+              updatedAt: state.updatedAt,
+              seededOnly: state.seededOnly,
+              pendingSync: state.pendingSync
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
+            state.localStatus = "Active";
+          } catch (err) {
+            state.localStatus = "Storage full";
+            showToast("Storage limit reached. Try a smaller photo.");
+          }
+        }
+
+        // Application State
+        const today = todayStart();
+        const initialEnvelope = loadLocalEnvelope();
+        const state = {
+          data: { bills: initialEnvelope.bills, calendar: initialEnvelope.calendar, photos: initialEnvelope.photos },
+          updatedAt: initialEnvelope.updatedAt,
+          seededOnly: initialEnvelope.seededOnly,
+          pendingSync: initialEnvelope.pendingSync,
+          roomId: getStoredRoomId(),
+          localStatus: "Active",
+          syncState: navigator.onLine ? "connecting" : "offline", // "connecting" | "synced" | "syncing" | "offline" | "error"
+          syncMessage: "",
+          lastSyncedAt: null,
+          activeTab: "bills", // "bills" | "calendar" | "settings"
+          subView: null,      // null | "detail" | "form"
+          selectedBillId: null,
+          editingBillId: null,
+          formDraft: null,
+          calYear: today.getFullYear(),
+          calMonth: today.getMonth(),
+          miniCalYear: today.getFullYear(),
+          miniCalMonth: today.getMonth(),
+          modalDate: null,
+          modalMode: "calendar" // "calendar" | "bill"
+        };
+
+        // Set by the bill form while it is on screen; lets the day sheet push the
+        // current input values into the draft before it changes a date.
+        let formDraftSync = null;
+
+        // Cloud sync runtime
+        const sync = {
+          timer: null,
+          busy: false,
+          offline: !navigator.onLine
+        };
+
+        async function fetchCloudState() {
+          const res = await fetch(SYNC_API + "?room=" + encodeURIComponent(state.roomId) + "&t=" + Date.now(), {
+            headers: { Accept: "application/json" },
+            cache: "no-store"
+          });
+          if (!res.ok) throw new Error("Server returned " + res.status);
+          const type = res.headers.get("content-type") || "";
+          if (type.indexOf("application/json") === -1) throw new Error("Sign-in expired — reload the page.");
+          return res.json();
+        }
+
+        async function pushToCloud() {
+          const payload = {
+            roomId: state.roomId,
+            updatedAt: state.updatedAt,
+            bills: state.data.bills,
+            calendar: state.data.calendar,
+            photos: state.data.photos
+          };
+          const res = await fetch(SYNC_API + "?room=" + encodeURIComponent(state.roomId), {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) throw new Error("Save failed (" + res.status + ")");
+          const type = res.headers.get("content-type") || "";
+          if (type.indexOf("application/json") === -1) throw new Error("Sign-in expired — reload the page.");
+          return res.json();
+        }
+
+        // Apply a server payload locally, but never clobber an unsaved newer local edit.
+        function applyRemoteState(raw) {
+          if (!raw || typeof raw !== "object") return false;
+          const remoteUpdatedAt = Number(raw.updatedAt) || 0;
+          if (state.pendingSync && state.updatedAt > remoteUpdatedAt) return false;
+          if (remoteUpdatedAt < state.updatedAt) return false;
+          if (remoteUpdatedAt === state.updatedAt && state.updatedAt !== 0) {
+            state.pendingSync = false;
+            state.syncState = "synced";
+            return false;
+          }
+
+          const clean = sanitizeData(raw);
+          const changed =
+            JSON.stringify(clean.bills) !== JSON.stringify(state.data.bills) ||
+            JSON.stringify(clean.calendar) !== JSON.stringify(state.data.calendar) ||
+            JSON.stringify(clean.photos) !== JSON.stringify(state.data.photos);
+          state.data = clean;
+          state.updatedAt = remoteUpdatedAt || Date.now();
+          state.seededOnly = false;
+          state.pendingSync = false;
+          state.lastSyncedAt = Date.now();
+          state.syncState = "synced";
+          state.syncMessage = "";
+          persistToLocalStorage();
+
+          if (state.subView === "detail" && state.selectedBillId) {
+            const stillExists = state.data.bills.some(function (b) { return b.id === state.selectedBillId; });
+            if (!stillExists) {
+              state.subView = null;
+              state.selectedBillId = null;
+            }
+          }
+          if (state.modalDate && dayModalBackdrop.classList.contains("open")) {
+            renderDayModalBody();
+          }
+          if (dueSoonModalBackdrop.classList.contains("open")) {
+            renderDueSoonModalBody();
+          }
+          if (changed && state.subView !== "form") render();
+          return changed;
+        }
+
+        async function syncTick() {
+          if (sync.busy) return;
+          if (LOCAL_ONLY) {
+            state.syncState = "offline";
+            state.syncMessage = "This copy keeps your data on this device only.";
+            if (state.activeTab === "settings") render();
+            return;
+          }
+          if (!navigator.onLine) {
+            state.syncState = "offline";
+            state.syncMessage = "Offline — changes are kept on this device until you reconnect.";
+            if (state.activeTab === "settings") render();
+            return;
+          }
+          sync.busy = true;
+          try {
+            const remote = await fetchCloudState();
+            const remoteUpdatedAt = Number(remote.updatedAt) || 0;
+
+            if (!remote.exists || state.pendingSync || state.updatedAt > remoteUpdatedAt) {
+              // First run on the server, or local edits not yet pushed.
+              if (!remote.exists && state.updatedAt === 0) state.updatedAt = Date.now();
+              if (state.updatedAt > remoteUpdatedAt || !remote.exists) {
+                state.syncState = "syncing";
+                if (state.activeTab === "settings") renderHeaderAndSettingsSafe();
+                await pushToCloud();
+                state.pendingSync = false;
+                state.lastSyncedAt = Date.now();
+                state.syncState = "synced";
+                state.syncMessage = "";
+                persistToLocalStorage();
+                if (state.activeTab === "settings") render();
+                return;
+              }
+            }
+
+            state.syncState = "synced";
+            state.syncMessage = "";
+            applyRemoteState(remote);
+          } catch (err) {
+            state.syncState = "error";
+            state.syncMessage = (err && err.message) ? err.message : "Could not reach the sync server.";
+            if (state.activeTab === "settings") render();
+          } finally {
+            sync.busy = false;
+          }
+        }
+
+        function startSync() {
+          if (sync.timer) clearInterval(sync.timer);
+          syncTick();
+          sync.timer = setInterval(syncTick, SYNC_POLL_MS);
+        }
+
+        function saveData(options) {
+          const isUserChange = !options || options.fromRemote !== true;
+          if (isUserChange) {
+            state.updatedAt = Date.now();
+            state.seededOnly = false;
+            state.pendingSync = true;
+            if (state.activeTab === "settings") renderHeaderAndSettingsSafe();
+          }
+          persistToLocalStorage();
+          if (isUserChange) {
+            if (LOCAL_ONLY) {
+              state.pendingSync = false;
+              state.lastSyncedAt = Date.now();
+              state.syncState = "offline";
+              state.syncMessage = "Saved on this device.";
+            } else if (navigator.onLine) {
+              pushToCloud().then(function () {
+                state.pendingSync = false;
+                state.lastSyncedAt = Date.now();
+                state.syncState = "synced";
+                state.syncMessage = "";
+                persistToLocalStorage();
+                if (state.activeTab === "settings") render();
+              }).catch(function (err) {
+                state.syncState = navigator.onLine ? "error" : "offline";
+                state.syncMessage = navigator.onLine
+                  ? ((err && err.message) ? err.message : "Could not reach the sync server.")
+                  : "Saved on this device; it will sync when you are back online.";
+                if (state.activeTab === "settings") render();
+              });
+            } else {
+              state.syncState = "offline";
+              state.syncMessage = "Saved on this device; it will sync when you are back online.";
+            }
+          }
+        }
+
+        window.addEventListener("online", function () {
+          syncTick();
+        });
+
+        window.addEventListener("offline", function () {
+          state.syncState = "offline";
+          state.syncMessage = "Offline — changes are kept on this device.";
+          if (state.activeTab === "settings") render();
+        });
+
+        // DOM References
+        const mainContent = document.getElementById("mainContent");
+        const headerBackBtn = document.getElementById("headerBackBtn");
+        const headerActions = document.getElementById("headerActions");
+        const navButtons = Array.prototype.slice.call(document.querySelectorAll(".nav-tab"));
+        const dayModalBackdrop = document.getElementById("dayModalBackdrop");
+        const dayModalTitle = document.getElementById("dayModalTitle");
+        const dayModalSubtitle = document.getElementById("dayModalSubtitle");
+        const dayModalBody = document.getElementById("dayModalBody");
+        const dayModalClose = document.getElementById("dayModalClose");
+        const dueSoonModalBackdrop = document.getElementById("dueSoonModalBackdrop");
+        const dueSoonModalSubtitle = document.getElementById("dueSoonModalSubtitle");
+        const dueSoonModalBody = document.getElementById("dueSoonModalBody");
+        const dueSoonModalClose = document.getElementById("dueSoonModalClose");
+        const confirmModalBackdrop = document.getElementById("confirmModalBackdrop");
+        const confirmModalTitle = document.getElementById("confirmModalTitle");
+        const confirmModalMessage = document.getElementById("confirmModalMessage");
+        const confirmCancelBtn = document.getElementById("confirmCancelBtn");
+        const confirmOkBtn = document.getElementById("confirmOkBtn");
+        const toastEl = document.getElementById("toast");
+
+        let toastTimer = null;
+        function showToast(msg) {
+          toastEl.textContent = msg;
+          toastEl.classList.add("show");
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () {
+            toastEl.classList.remove("show");
+          }, 2600);
+        }
+
+        let pendingConfirmAction = null;
+        function openConfirmModal(title, message, okLabel, isDanger, onConfirm) {
+          confirmModalTitle.textContent = title;
+          confirmModalMessage.textContent = message;
+          confirmOkBtn.textContent = okLabel || "Confirm";
+          confirmOkBtn.className = isDanger ? "btn btn-danger" : "btn btn-primary";
+          pendingConfirmAction = onConfirm;
+          confirmModalBackdrop.classList.add("open");
+        }
+
+        function closeConfirmModal() {
+          confirmModalBackdrop.classList.remove("open");
+          pendingConfirmAction = null;
+        }
+
+        confirmCancelBtn.addEventListener("click", closeConfirmModal);
+        confirmOkBtn.addEventListener("click", function () {
+          const fn = pendingConfirmAction;
+          closeConfirmModal();
+          if (typeof fn === "function") fn();
+        });
+        confirmModalBackdrop.addEventListener("click", function (e) {
+          if (e.target === confirmModalBackdrop) closeConfirmModal();
+        });
+
+        // ------------------------------------------------------------------
+        // "Update Chronicle APP" — the pop-up shown after a bill is saved.
+        // The PAID stamp is inline SVG so it stays crisp at any size and adds no
+        // network request to a page that already loads behind a sign-in wall.
+        // ------------------------------------------------------------------
+        const saveModalBackdrop = document.getElementById("saveModalBackdrop");
+        const saveModalOkBtn = document.getElementById("saveModalOkBtn");
+        const saveStamp = document.querySelector("#saveModalBackdrop .save-stamp");
+
+        function paidStampSvg() {
+          const lattice = [];
+          for (let a = 0; a < 180; a += 12) {
+            lattice.push('<ellipse cx="256" cy="256" rx="188" ry="62" transform="rotate(' + a + ' 256 256)"/>');
+          }
+          const rings = [58, 96, 134, 172].map(function (r) {
+            return '<circle cx="256" cy="256" r="' + r + '"/>';
+          });
+          return (
+            '<svg viewBox="0 0 512 512" role="img" aria-label="Paid stamp">' +
+              '<defs>' +
+                '<clipPath id="paidDisc"><circle cx="256" cy="256" r="188"/></clipPath>' +
+                '<radialGradient id="paidFill" cx="50%" cy="42%" r="62%">' +
+                  '<stop offset="0%" stop-color="#dc6236"/>' +
+                  '<stop offset="70%" stop-color="#d1552f"/>' +
+                  '<stop offset="100%" stop-color="#c24a27"/>' +
+                '</radialGradient>' +
+                '<linearGradient id="paidRim" x1="0" y1="0" x2="0" y2="1">' +
+                  '<stop offset="0%" stop-color="#3c525e"/>' +
+                  '<stop offset="55%" stop-color="#2b3d47"/>' +
+                  '<stop offset="100%" stop-color="#1d2b33"/>' +
+                '</linearGradient>' +
+              '</defs>' +
+              '<rect width="512" height="512" rx="112" fill="#eceef0"/>' +
+              '<circle cx="256" cy="256" r="206" fill="url(#paidRim)"/>' +
+              '<circle cx="256" cy="256" r="196" fill="none" stroke="#4d6675" stroke-opacity=".45" stroke-width="2"/>' +
+              '<circle cx="256" cy="256" r="188" fill="url(#paidFill)"/>' +
+              '<g clip-path="url(#paidDisc)" fill="none" stroke="#ef8a6c" stroke-opacity=".42" stroke-width="2.2">' +
+                lattice.join("") + rings.join("") +
+              '</g>' +
+              '<rect x="60" y="205" width="392" height="92" fill="#d1552f" fill-opacity=".92"/>' +
+              '<line x1="60" y1="205" x2="452" y2="205" stroke="#f0957c" stroke-width="5"/>' +
+              '<line x1="60" y1="297" x2="452" y2="297" stroke="#f0957c" stroke-width="5"/>' +
+              '<text x="256" y="283" text-anchor="middle" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" ' +
+                'font-size="92" font-weight="700" letter-spacing="14" fill="#f0957c">PAID</text>' +
+            '</svg>'
+          );
+        }
+
+        // ------------------------------------------------------------------
+        // Saved photo library. Photos are compressed to a 160px JPEG data URL by
+        // compressImageFile, so each entry is small enough to keep in the synced
+        // state document and show up on the tablet too.
+        // ------------------------------------------------------------------
+        function findSavedPhoto(id) {
+          const list = state.data.photos || [];
+          for (let i = 0; i < list.length; i++) {
+            if (list[i].id === id) return list[i];
+          }
+          return null;
+        }
+
+        function isSavedPhoto(dataUrl) {
+          return (state.data.photos || []).some(function (p) { return p.data === dataUrl; });
+        }
+
+        function addSavedPhoto(dataUrl, label) {
+          if (!dataUrl || isSavedPhoto(dataUrl)) return false;
+          state.data.photos = (state.data.photos || []).concat([{
+            id: makeId(),
+            data: dataUrl,
+            name: String(label || "").trim().slice(0, 60),
+            addedAt: Date.now()
+          }]);
+          saveData();
+          return true;
+        }
+
+        function removeSavedPhoto(id) {
+          state.data.photos = (state.data.photos || []).filter(function (p) { return p.id !== id; });
+          saveData();
+        }
+
+        // A saved photo can be in use by bills, so deleting it is a two-step ask.
+        function askRemoveSavedPhoto(id) {
+          const photo = findSavedPhoto(id);
+          if (!photo) return;
+          const usedBy = state.data.bills.filter(function (b) { return b.photo === photo.data; });
+          const message = usedBy.length === 1
+            ? "It is used on 1 bill, which keeps its picture — only the copy in Saved Photos is removed."
+            : usedBy.length
+              ? "It is used on " + usedBy.length + " bills, which keep their pictures — only the copy in Saved Photos is removed."
+              : "Remove it from Saved Photos? This cannot be undone.";
+          openConfirmModal(
+            "Delete Saved Photo",
+            message,
+            "Delete",
+            true,
+            function () {
+              removeSavedPhoto(id);
+              render();
+              showToast("Saved photo deleted.");
+            }
+          );
+        }
+
+        let pendingSaveAction = null;
+
+        function openSaveModal(onConfirm) {
+          pendingSaveAction = onConfirm;
+          // Restart the stamp animation on every save.
+          saveStamp.classList.remove("play");
+          void saveStamp.offsetWidth;
+          saveStamp.classList.add("play");
+          saveModalBackdrop.classList.add("open");
+        }
+
+        function closeSaveModal() {
+          saveModalBackdrop.classList.remove("open");
+          const fn = pendingSaveAction;
+          pendingSaveAction = null;
+          if (typeof fn === "function") fn();
+        }
+
+        saveStamp.innerHTML = paidStampSvg();
+        saveModalOkBtn.addEventListener("click", closeSaveModal);
+        saveModalBackdrop.addEventListener("click", function (e) {
+          if (e.target === saveModalBackdrop) closeSaveModal();
+        });
+
+        // HTML5 Canvas Photo Compression
+        function compressImageFile(file, callback) {
+          if (!file || !file.type || file.type.indexOf("image/") !== 0) {
+            showToast("Please select an image file.");
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = function (ev) {
+            const img = new Image();
+            img.onload = function () {
+              const size = 160;
+              const canvas = document.createElement("canvas");
+              canvas.width = size;
+              canvas.height = size;
+              const ctx = canvas.getContext("2d");
+              if (!ctx) {
+                showToast("Unable to process image.");
+                return;
+              }
+              const minSide = Math.min(img.width, img.height);
+              const sx = (img.width - minSide) / 2;
+              const sy = (img.height - minSide) / 2;
+              ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+              let dataUrl = "";
+              try {
+                dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+              } catch (e) {
+                dataUrl = canvas.toDataURL("image/png");
+              }
+              callback(dataUrl);
+            };
+            img.onerror = function () {
+              showToast("Could not decode the selected image.");
+            };
+            img.src = ev.target.result;
+          };
+          reader.onerror = function () {
+            showToast("Failed to read file.");
+          };
+          reader.readAsDataURL(file);
+        }
+
+        // Badge HTML Helper (Shared across Main Calendar, Mini-Calendar, and Day Modal)
+        function renderEntryBadgesHtml(entry) {
+          if (!entry) return "";
+          let html = "";
+          if (entry.status === "OFF") {
+            html += '<span class="badge-pill badge-off">OFF</span>';
+          } else if (entry.status === "WORK") {
+            html += '<span class="badge-pill badge-work">WORK</span>';
+          }
+          if (entry.payday) {
+            html += '<span class="badge-pill badge-payday">\uD83D\uDCB0 PAYDAY</span>';
+          }
+          return html;
+        }
+
+        function getBillFallbackIconHtml(name) {
+          const letter = (name || "B").trim().charAt(0).toUpperCase();
+          return (
+            '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+              '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>' +
+              '<path d="M8 9h8"></path>' +
+              '<path d="M8 13h6"></path>' +
+            "</svg>"
+          ) || escapeHtml(letter);
+        }
+
+        function getBillThumbInner(bill) {
+          if (bill && bill.photo) {
+            return '<img src="' + escapeHtml(bill.photo) + '" alt="' + escapeHtml(bill.name || "Bill icon") + '" />';
+          }
+          return getBillFallbackIconHtml(bill ? bill.name : "");
+        }
+
+        // Navigation & Subviews
+        function setTab(tab) {
+          state.activeTab = tab;
+          state.subView = null;
+          state.selectedBillId = null;
+          state.editingBillId = null;
+          state.formDraft = null;
+          render();
+          window.scrollTo({ top: 0, behavior: "instant" });
+        }
+
+        function openBillDetail(billId) {
+          const bill = state.data.bills.find(function (b) { return b.id === billId; });
+          if (!bill) return;
+          state.activeTab = "bills";
+          state.subView = "detail";
+          state.selectedBillId = billId;
+          const focusDt = parseISODate(bill.dueDate) || parseISODate(bill.moneyOnSideDate) || todayStart();
+          state.miniCalYear = focusDt.getFullYear();
+          state.miniCalMonth = focusDt.getMonth();
+          render();
+          window.scrollTo({ top: 0, behavior: "instant" });
+        }
+
+        function openBillForm(billId) {
+          state.activeTab = "bills";
+          state.subView = "form";
+          state.editingBillId = billId || null;
+          if (billId) {
+            const existing = state.data.bills.find(function (b) { return b.id === billId; });
+            if (existing) {
+              state.formDraft = {
+                name: existing.name,
+                amount: existing.amount ? String(existing.amount) : "",
+                moneyOnSideDate: existing.moneyOnSideDate || "",
+                dueDate: existing.dueDate || "",
+                notes: existing.notes || "",
+                photo: existing.photo || ""
+              };
+            }
+          } else {
+            // Both dates start empty: Ace picks them himself in the form.
+            state.formDraft = {
+              name: "",
+              amount: "",
+              moneyOnSideDate: "",
+              dueDate: "",
+              notes: "",
+              photo: ""
+            };
+          }
+          render();
+          window.scrollTo({ top: 0, behavior: "instant" });
+        }
+
+        headerBackBtn.addEventListener("click", function () {
+          if (state.subView === "form" && state.editingBillId) {
+            openBillDetail(state.editingBillId);
+          } else {
+            setTab("bills");
+          }
+        });
+
+        navButtons.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            setTab(btn.getAttribute("data-tab"));
+          });
+        });
+
+        // Header Update
+        function renderHeader() {
+          headerBackBtn.style.display = state.subView ? "inline-flex" : "none";
+          if (state.activeTab === "bills" && !state.subView) {
+            headerActions.innerHTML =
+              '<button id="headerAddBillBtn" class="btn-primary-sm" type="button">' +
+                '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>' +
+                "<span>Add Bill</span>" +
+              "</button>";
+            document.getElementById("headerAddBillBtn").addEventListener("click", function () {
+              openBillForm(null);
+            });
+          } else {
+            headerActions.innerHTML = "";
+          }
+
+          navButtons.forEach(function (btn) {
+            const tab = btn.getAttribute("data-tab");
+            btn.classList.toggle("active", tab === state.activeTab);
+          });
+        }
+
+        // Render Bills List Tab
+        function renderBillsList() {
+          const bills = state.data.bills.slice().sort(function (a, b) {
+            const da = getBillStatus(a).diff;
+            const db = getBillStatus(b).diff;
+            if (da !== db) return da - db;
+            const dueA = getDueStatus(a.dueDate).diff;
+            const dueB = getDueStatus(b.dueDate).diff;
+            return dueA - dueB;
+          });
+
+          const overdueBills = bills.filter(function (b) { return getBillStatus(b).diff < 0; });
+          const dueLaterBills = bills.filter(function (b) { return getBillStatus(b).diff >= 0; });
+          const sumAmounts = function (list) {
+            return list.reduce(function (sum, b) { return sum + (Number(b.amount) || 0); }, 0);
+          };
+          const overdueTotal = sumAmounts(overdueBills);
+          const dueLaterTotal = sumAmounts(dueLaterBills);
+
+          const dueSoonBills = bills.filter(function (b) {
+            const d = getDueStatus(b.dueDate).diff;
+            return d >= 0 && d <= 7;
+          });
+          const dueSoonCount = dueSoonBills.length;
+
+          const todayIso = toISODate(todayStart());
+          const upcomingPayday = Object.keys(state.data.calendar)
+            .filter(function (k) { return state.data.calendar[k].payday && k >= todayIso; })
+            .sort()[0];
+
+          let html =
+            '<div class="summary-bar">' +
+              '<div class="summary-stat">' +
+                '<div class="summary-label">OVERDUE</div>' +
+                '<div class="summary-value mono danger">' + escapeHtml(formatMoney(overdueTotal)) + "</div>" +
+              "</div>" +
+              '<div class="summary-stat">' +
+                '<div class="summary-label">DUE LATER</div>' +
+                '<div class="summary-value mono accent">' + escapeHtml(formatMoney(dueLaterTotal)) + "</div>" +
+              "</div>" +
+              '<button class="summary-stat summary-stat-tap" id="dueSoonStat" type="button" aria-haspopup="dialog" aria-label="Due Within 7 Days, ' + dueSoonCount + ' bills, tap to view">' +
+                '<div class="summary-label">Due Within 7 Days</div>' +
+                '<div class="summary-value-row">' +
+                  '<div class="summary-value mono">' + dueSoonCount + "</div>" +
+                  '<span class="summary-chevron" aria-hidden="true">\u203A</span>' +
+                "</div>" +
+              "</button>" +
+              '<div class="summary-stat">' +
+                '<div class="summary-label">💰 Next Payday 💰</div>' +
+                '<div class="summary-value" style="font-size: 16px; padding-top: 3px;">' +
+                  escapeHtml(upcomingPayday ? formatFullMonthDate(upcomingPayday) : "Not scheduled") +
+                "</div>" +
+              "</div>" +
+            "</div>";
+
+          if (bills.length === 0) {
+            html +=
+              '<div class="section-row">' +
+                '<h2 class="section-title">Upcoming Bills</h2>' +
+                '<span class="section-meta mono">0 bills</span>' +
+              "</div>" +
+              '<div class="empty-card">' +
+                "<h3>No bills added yet</h3>" +
+                "<p>Add your first bill to track due dates and Money on the Side targets.</p>" +
+                '<button id="emptyAddBillBtn" class="btn btn-primary" type="button">Add Your First Bill</button>' +
+              "</div>";
+            mainContent.innerHTML = html;
+            document.getElementById("emptyAddBillBtn").addEventListener("click", function () {
+              openBillForm(null);
+            });
+            const emptyDueSoonStat = document.getElementById("dueSoonStat");
+            if (emptyDueSoonStat) emptyDueSoonStat.addEventListener("click", openDueSoonModal);
+            return;
+          }
+
+          function renderBillCard(bill) {
+            const dueInfo = getBillStatus(bill);
+            const statusClass = dueInfo.tone === "overdue" ? " overdue" : dueInfo.tone === "urgent" ? " urgent" : "";
+            const sideDateText = bill.moneyOnSideDate ? formatFullMonthDate(bill.moneyOnSideDate) : "No date";
+
+            return (
+              '<button class="bill-card" type="button" data-bill-id="' + escapeHtml(bill.id) + '">' +
+                '<div class="bill-thumb">' + getBillThumbInner(bill) + "</div>" +
+                '<div class="bill-mid">' +
+                  '<div class="bill-name">' + escapeHtml(bill.name) + "</div>" +
+                  '<div class="bill-due-status' + statusClass + '">' + escapeHtml(dueInfo.text) + "</div>" +
+                "</div>" +
+                '<div class="bill-right">' +
+                  '<div class="bill-amount">' + escapeHtml(formatMoney(bill.amount)) + "</div>" +
+                  '<div class="bill-side-date">' + escapeHtml(sideDateText) + "</div>" +
+                "</div>" +
+              "</button>"
+            );
+          }
+
+          function renderBillGroup(title, groupBills) {
+            const total = sumAmounts(groupBills);
+            return (
+              '<section class="bill-group">' +
+                '<div class="section-row">' +
+                  '<h2 class="section-title">' + title + "</h2>" +
+                "</div>" +
+                '<div class="bill-group-summary mono">' +
+                  groupBills.length + (groupBills.length === 1 ? " bill" : " bills") + " - " + escapeHtml(formatMoney(total)) +
+                "</div>" +
+                (groupBills.length
+                  ? '<div class="bills-grid">' + groupBills.map(renderBillCard).join("") + "</div>"
+                  : "") +
+              "</section>"
+            );
+          }
+
+          html += renderBillGroup("OVERDUE", overdueBills) + renderBillGroup("DUE LATER", dueLaterBills);
+
+          mainContent.innerHTML = html;
+
+          Array.prototype.slice.call(mainContent.querySelectorAll(".bill-card")).forEach(function (card) {
+            card.addEventListener("click", function () {
+              openBillDetail(card.getAttribute("data-bill-id"));
+            });
+          });
+
+          const dueSoonStat = document.getElementById("dueSoonStat");
+          if (dueSoonStat) dueSoonStat.addEventListener("click", openDueSoonModal);
+        }
+
+        // Build Month Grid Dates
+        function getMonthGridCells(year, month) {
+          const firstDay = new Date(year, month, 1);
+          const startDow = firstDay.getDay();
+          const daysInMonth = new Date(year, month + 1, 0).getDate();
+          const totalNeeded = startDow + daysInMonth;
+          const cellCount = totalNeeded <= 35 ? 35 : 42;
+          const startDate = new Date(year, month, 1 - startDow);
+          const cells = [];
+          for (let i = 0; i < cellCount; i++) {
+            const dt = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i);
+            cells.push({
+              date: dt,
+              iso: toISODate(dt),
+              day: dt.getDate(),
+              inMonth: dt.getMonth() === month
+            });
+          }
+          return cells;
+        }
+
+        function stepMiniCalendar(delta) {
+          state.miniCalMonth += delta;
+          if (state.miniCalMonth < 0) {
+            state.miniCalMonth = 11;
+            state.miniCalYear -= 1;
+          } else if (state.miniCalMonth > 11) {
+            state.miniCalMonth = 0;
+            state.miniCalYear += 1;
+          }
+        }
+
+        // Render the schedule calendar. Used in the bill detail view and inside the
+        // add/edit form, where the highlighted dates come from the unsaved draft.
+        function renderMiniCalendarHtml(options) {
+          const opts = options || {};
+          const year = state.miniCalYear;
+          const month = state.miniCalMonth;
+          const cells = getMonthGridCells(year, month);
+          const sideDate = opts.moneyOnSideDate || "";
+          const dueDate = opts.dueDate || "";
+          const prefix = opts.idPrefix || "miniCal";
+          const todayIso = toISODate(todayStart());
+
+          let html =
+            '<div class="mini-cal-panel">' +
+              '<div class="mini-cal-header">' +
+                '<div class="mini-cal-title-group">' +
+                  '<span class="mini-cal-month">' + MONTHS[month] + " " + year + "</span>" +
+                  '<span class="mini-cal-sub">' + (opts.subtitle || "Schedule Sync") + "</span>" +
+                "</div>" +
+                '<div class="mini-cal-nav">' +
+                  '<button id="' + prefix + 'Prev" class="mini-cal-btn" type="button" aria-label="Previous month">' +
+                    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>' +
+                  "</button>" +
+                  '<button id="' + prefix + 'Next" class="mini-cal-btn" type="button" aria-label="Next month">' +
+                    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>' +
+                  "</button>" +
+                "</div>" +
+              "</div>" +
+              '<div class="mini-cal-weekdays">' +
+                WEEKDAYS_SHORT.map(function (w) {
+                  return '<div class="mini-cal-weekday">' + w.slice(0, 2) + "</div>";
+                }).join("") +
+              "</div>" +
+              '<div class="mini-cal-grid">';
+
+          cells.forEach(function (c) {
+            const entry = state.data.calendar[c.iso];
+            const isSide = Boolean(sideDate) && c.iso === sideDate;
+            const isDue = Boolean(dueDate) && c.iso === dueDate;
+            let cls = "mini-cal-cell";
+            if (!c.inMonth) cls += " outside";
+            if (c.iso === todayIso) cls += " is-today";
+            if (isSide) cls += opts.draft ? " is-draft-side" : " is-side-date";
+            if (isDue) cls += opts.draft ? " is-draft-due" : " is-due-date";
+
+            html +=
+              '<button class="' + cls + '" type="button" data-mini-date="' + c.iso + '" title="' + escapeHtml(formatDayModalTitle(c.iso)) + '">' +
+                '<span class="mini-cal-num">' + c.day + "</span>" +
+                '<div class="mini-cal-badges">' + renderEntryBadgesHtml(entry) + "</div>" +
+              "</button>";
+          });
+
+          html +=
+              "</div>" +
+              '<div class="mini-cal-key">' +
+                '<div class="mini-cal-markers">' +
+                  '<span><span class="marker-dot" style="background:#fcd34d;"></span>Money on the Side</span>' +
+                  '<span><span class="marker-dot" style="background:var(--accent-bright);"></span>Bill Due</span>' +
+                "</div>" +
+                "<span>" + (opts.keyHint || "Tap day to edit") + "</span>" +
+              "</div>" +
+            "</div>";
+
+          return html;
+        }
+
+        // Due Within 7 Days sheet: opens from the summary tile and lists every bill
+        // due today through the next 7 days, using the bill due date.
+        function getDueSoonBills() {
+          return state.data.bills.filter(function (b) {
+            const d = getDueStatus(b.dueDate).diff;
+            return d >= 0 && d <= 7;
+          }).sort(function (a, b) {
+            const da = getDueStatus(a.dueDate).diff;
+            const db = getDueStatus(b.dueDate).diff;
+            if (da !== db) return da - db;
+            return (Number(b.amount) || 0) - (Number(a.amount) || 0);
+          });
+        }
+
+        function openDueSoonModal() {
+          renderDueSoonModalBody();
+          dueSoonModalBackdrop.classList.add("open");
+        }
+
+        function closeDueSoonModal() {
+          dueSoonModalBackdrop.classList.remove("open");
+        }
+
+        function renderDueSoonModalBody() {
+          const list = getDueSoonBills();
+          const total = list.reduce(function (sum, b) { return sum + (Number(b.amount) || 0); }, 0);
+          dueSoonModalSubtitle.textContent = list.length
+            ? list.length + (list.length === 1 ? " bill" : " bills") + " - " + formatMoney(total)
+            : "Nothing due in the next 7 days";
+
+          if (!list.length) {
+            dueSoonModalBody.innerHTML = '<p class="sync-note" style="margin-top: 4px;">No bills are due today or in the next 7 days.</p>';
+            return;
+          }
+
+          let bodyHtml = '<div class="bills-grid">';
+          list.forEach(function (bill) {
+            const dueInfo = getDueStatus(bill.dueDate);
+            const statusClass = dueInfo.tone === "overdue" ? " overdue" : dueInfo.tone === "urgent" ? " urgent" : "";
+            bodyHtml +=
+              '<button class="bill-card" type="button" data-due-soon-bill="' + escapeHtml(bill.id) + '">' +
+                '<div class="bill-thumb">' + getBillThumbInner(bill) + "</div>" +
+                '<div class="bill-mid">' +
+                  '<div class="bill-name">' + escapeHtml(bill.name) + "</div>" +
+                  '<div class="bill-due-status' + statusClass + '">' + escapeHtml(dueInfo.text) + "</div>" +
+                "</div>" +
+                '<div class="bill-right">' +
+                  '<div class="bill-amount">' + escapeHtml(formatMoney(bill.amount)) + "</div>" +
+                  '<div class="bill-side-date">' + escapeHtml(formatFullMonthDate(bill.dueDate)) + "</div>" +
+                "</div>" +
+              "</button>";
+          });
+          bodyHtml += "</div>";
+          dueSoonModalBody.innerHTML = bodyHtml;
+
+          Array.prototype.slice.call(dueSoonModalBody.querySelectorAll("[data-due-soon-bill]")).forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              const billId = btn.getAttribute("data-due-soon-bill");
+              closeDueSoonModal();
+              openBillDetail(billId);
+            });
+          });
+        }
+
+        dueSoonModalClose.addEventListener("click", closeDueSoonModal);
+        dueSoonModalBackdrop.addEventListener("click", function (e) {
+          if (e.target === dueSoonModalBackdrop) closeDueSoonModal();
+        });
+
+        // Render Bill Detail View
+        function renderBillDetail() {
+          const bill = state.data.bills.find(function (b) { return b.id === state.selectedBillId; });
+          if (!bill) {
+            setTab("bills");
+            return;
+          }
+          const dueInfo = getBillStatus(bill);
+          const statusClass = dueInfo.tone === "overdue" ? " overdue" : dueInfo.tone === "urgent" ? " urgent" : "";
+
+          const html =
+            '<div class="subview-wrap">' +
+              '<div class="panel">' +
+                '<div class="detail-hero">' +
+                  '<div class="detail-thumb">' + getBillThumbInner(bill) + "</div>" +
+                  '<div class="detail-hero-info">' +
+                    '<h2 class="detail-title">' + escapeHtml(bill.name) + "</h2>" +
+                    '<div class="detail-status' + statusClass + '">' + escapeHtml(dueInfo.text) + "</div>" +
+                  "</div>" +
+                  '<div class="detail-amount">' + escapeHtml(formatMoney(bill.amount)) + "</div>" +
+                "</div>" +
+                '<div class="detail-dates-grid">' +
+                  '<div class="detail-date-item">' +
+                    '<span class="detail-date-label">Money on the Side</span>' +
+                    '<span class="detail-date-val">' + escapeHtml(formatFullMonthDate(bill.moneyOnSideDate)) + "</span>" +
+                  "</div>" +
+                  '<div class="detail-date-item">' +
+                    '<span class="detail-date-label">Bill Due</span>' +
+                    '<span class="detail-date-val">' + escapeHtml(formatFullMonthDate(bill.dueDate)) + "</span>" +
+                  "</div>" +
+                "</div>" +
+              "</div>" +
+
+              renderMiniCalendarHtml({
+                moneyOnSideDate: bill.moneyOnSideDate,
+                dueDate: bill.dueDate
+              }) +
+
+              '<div class="panel">' +
+                '<div class="detail-date-label" style="margin-bottom: 6px;">Notes</div>' +
+                '<p class="notes-body">' +
+                  (bill.notes && bill.notes.trim() ? escapeHtml(bill.notes) : "No notes added for this bill.") +
+                "</p>" +
+              "</div>" +
+
+              '<div class="detail-actions-row">' +
+                '<button id="detailEditBtn" class="btn btn-secondary" type="button">Edit Bill</button>' +
+                '<button id="detailDeleteBtn" class="btn btn-danger" type="button">Delete Bill</button>' +
+              "</div>" +
+            "</div>";
+
+          mainContent.innerHTML = html;
+
+          document.getElementById("miniCalPrev").addEventListener("click", function () {
+            stepMiniCalendar(-1);
+            render();
+          });
+
+          document.getElementById("miniCalNext").addEventListener("click", function () {
+            stepMiniCalendar(1);
+            render();
+          });
+
+          Array.prototype.slice.call(mainContent.querySelectorAll("[data-mini-date]")).forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              openDayModal(btn.getAttribute("data-mini-date"));
+            });
+          });
+
+          document.getElementById("detailEditBtn").addEventListener("click", function () {
+            openBillForm(bill.id);
+          });
+
+          document.getElementById("detailDeleteBtn").addEventListener("click", function () {
+            openConfirmModal(
+              "Delete Bill",
+              'Remove "' + bill.name + '" from Ace Finance?',
+              "Delete",
+              true,
+              function () {
+                state.data.bills = state.data.bills.filter(function (b) { return b.id !== bill.id; });
+                saveData();
+                openSaveModal(function () { setTab("bills"); });
+              }
+            );
+          });
+        }
+
+        // Saved photo library, shown under the upload row so a picture used on one
+        // bill can be reused on another.
+        function renderSavedPhotoStripHtml(currentPhoto) {
+          const saved = state.data.photos || [];
+          if (!saved.length) {
+            return '<p class="saved-photo-empty">Uploaded photos you choose to keep show up here for reuse.</p>';
+          }
+          const thumbs = saved.map(function (p) {
+            const active = currentPhoto && p.data === currentPhoto;
+            const label = p.name || "Saved photo";
+            return (
+              '<button type="button" class="saved-photo-thumb' + (active ? " is-active" : "") + '" ' +
+                'data-saved-photo="' + escapeHtml(p.id) + '" ' +
+                'aria-label="Use ' + escapeHtml(label) + '" ' +
+                'aria-pressed="' + (active ? "true" : "false") + '" ' +
+                'title="' + escapeHtml(label) + '">' +
+                '<img src="' + escapeHtml(p.data) + '" alt="" />' +
+                (active ? '<span class="saved-photo-tick" aria-hidden="true">✓</span>' : "") +
+              "</button>"
+            );
+          }).join("");
+          return (
+            '<div class="saved-photo-block">' +
+              '<div class="saved-photo-head">' +
+                '<span class="saved-photo-title">Saved Photos</span>' +
+                '<span class="saved-photo-count">' + saved.length + "</span>" +
+              "</div>" +
+              '<div class="saved-photo-strip">' + thumbs + "</div>" +
+              '<p class="saved-photo-hint">Tap one to use it, or manage them in Settings.</p>' +
+            "</div>"
+          );
+        }
+
+        // Render Add / Edit Bill Form
+        function renderBillForm() {
+          const draft = state.formDraft || {
+            name: "",
+            amount: "",
+            moneyOnSideDate: "",
+            dueDate: "",
+            notes: "",
+            photo: ""
+          };
+          const isEditing = Boolean(state.editingBillId);
+
+          const html =
+            '<div class="subview-wrap">' +
+              '<form id="billForm" class="panel form-stack">' +
+                '<h2 class="settings-title" style="margin-bottom: 2px;">' + (isEditing ? "Edit Bill" : "Add Bill") + "</h2>" +
+
+                '<div class="field">' +
+                  "<label>Custom Photo Icon</label>" +
+                  '<div class="photo-upload-row">' +
+                    '<div id="formPhotoPreview" class="photo-preview">' +
+                      (draft.photo
+                        ? '<img src="' + escapeHtml(draft.photo) + '" alt="Bill icon preview" />'
+                        : getBillFallbackIconHtml(draft.name)) +
+                    "</div>" +
+                    '<div class="photo-controls">' +
+                      '<input id="photoFileInput" class="file-input-hidden" type="file" accept="image/*" />' +
+                      '<button id="choosePhotoBtn" class="btn btn-secondary" type="button" style="min-height: 40px; padding: 0 14px; font-size: 13px;">' +
+                        (draft.photo ? "Change Photo" : "Upload Photo") +
+                      "</button>" +
+                      (draft.photo
+                        ? '<button id="removePhotoBtn" class="btn btn-danger" type="button" style="min-height: 40px; padding: 0 14px; font-size: 13px;">Remove Photo</button>'
+                        : "") +
+                    "</div>" +
+                  "</div>" +
+                  renderSavedPhotoStripHtml(draft.photo) +
+                "</div>" +
+
+                '<div class="field-row">' +
+                  '<div class="field">' +
+                    '<label for="billNameInput">Bill Name</label>' +
+                    '<input id="billNameInput" class="input" type="text" required maxlength="80" placeholder="e.g. Electric & Gas" value="' + escapeHtml(draft.name) + '" />' +
+                  "</div>" +
+                  '<div class="field">' +
+                    '<label for="billAmountInput">Amount ($)</label>' +
+                    '<input id="billAmountInput" class="input mono" type="number" step="0.01" min="0" required placeholder="0.00" value="' + escapeHtml(draft.amount) + '" />' +
+                  "</div>" +
+                "</div>" +
+
+                '<div class="field-row">' +
+                  '<div class="field">' +
+                    '<label for="billSideDateInput">Money on the Side</label>' +
+                    '<input id="billSideDateInput" class="input" type="date" value="' + escapeHtml(draft.moneyOnSideDate) + '" />' +
+                  "</div>" +
+                  '<div class="field">' +
+                    '<label for="billDueDateInput">Bill Due</label>' +
+                    '<input id="billDueDateInput" class="input" type="date" value="' + escapeHtml(draft.dueDate) + '" />' +
+                  "</div>" +
+                "</div>" +
+
+                '<div class="field">' +
+                  '<label>Schedule</label>' +
+                  '<div id="formCalendarSlot">' +
+                    renderMiniCalendarHtml({
+                      moneyOnSideDate: draft.moneyOnSideDate,
+                      dueDate: draft.dueDate,
+                      draft: true,
+                      idPrefix: "formCal",
+                      subtitle: "Tap a day",
+                      keyHint: "Tap a day to set dates"
+                    }) +
+                  "</div>" +
+                "</div>" +
+
+                '<div class="field">' +
+                  '<label for="billNotesInput">Notes</label>' +
+                  '<textarea id="billNotesInput" class="textarea" placeholder="Optional reminders or account notes...">' + escapeHtml(draft.notes) + "</textarea>" +
+                "</div>" +
+
+                '<div class="detail-actions-row" style="margin-top: 4px;">' +
+                  '<button id="formCancelBtn" class="btn btn-secondary" type="button">Cancel</button>' +
+                  '<button class="btn btn-primary" type="submit">' + (isEditing ? "Save Changes" : "Save Bill") + "</button>" +
+                "</div>" +
+              "</form>" +
+            "</div>";
+
+          mainContent.innerHTML = html;
+
+          const formEl = document.getElementById("billForm");
+          const nameInput = document.getElementById("billNameInput");
+          const amountInput = document.getElementById("billAmountInput");
+          const sideDateInput = document.getElementById("billSideDateInput");
+          const dueDateInput = document.getElementById("billDueDateInput");
+          const notesInput = document.getElementById("billNotesInput");
+          const photoFileInput = document.getElementById("photoFileInput");
+          const choosePhotoBtn = document.getElementById("choosePhotoBtn");
+
+          document.getElementById("formCalPrev").addEventListener("click", function () {
+            syncDraftFromInputs();
+            stepMiniCalendar(-1);
+            renderBillForm();
+          });
+
+          document.getElementById("formCalNext").addEventListener("click", function () {
+            syncDraftFromInputs();
+            stepMiniCalendar(1);
+            renderBillForm();
+          });
+
+          Array.prototype.slice.call(mainContent.querySelectorAll("[data-mini-date]")).forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              syncDraftFromInputs();
+              openDayModal(btn.getAttribute("data-mini-date"), "bill");
+            });
+          });
+          const removePhotoBtn = document.getElementById("removePhotoBtn");
+          const cancelBtn = document.getElementById("formCancelBtn");
+
+          function syncDraftFromInputs() {
+            state.formDraft.name = nameInput.value;
+            state.formDraft.amount = amountInput.value;
+            state.formDraft.moneyOnSideDate = sideDateInput.value;
+            state.formDraft.dueDate = dueDateInput.value;
+            state.formDraft.notes = notesInput.value;
+          }
+
+          // The day sheet calls this before changing a draft date, so anything
+          // already typed in the form survives the re-render.
+          formDraftSync = function () {
+            if (!document.body.contains(formEl)) return;
+            syncDraftFromInputs();
+          };
+
+          // Keep the calendar anchored on whichever date the form holds.
+          (function focusFormCalendar() {
+            const anchor = parseISODate(draft.dueDate) || parseISODate(draft.moneyOnSideDate);
+            if (!anchor) return;
+            state.miniCalYear = anchor.getFullYear();
+            state.miniCalMonth = anchor.getMonth();
+          })();
+
+          choosePhotoBtn.addEventListener("click", function () {
+            photoFileInput.click();
+          });
+
+          photoFileInput.addEventListener("change", function () {
+            const file = photoFileInput.files && photoFileInput.files[0];
+            photoFileInput.value = "";
+            if (!file) return;
+            syncDraftFromInputs();
+            compressImageFile(file, function (dataUrl) {
+              state.formDraft.photo = dataUrl;
+              renderBillForm();
+              // Attaching a new picture is the moment to ask whether it joins the
+              // saved library; the form already shows it either way.
+              if (!isSavedPhoto(dataUrl)) {
+                openConfirmModal(
+                  "Save this photo?",
+                  "Keep it in Saved Photos so you can use it on another bill?",
+                  "Save Photo",
+                  false,
+                  function () {
+                    addSavedPhoto(dataUrl, state.formDraft.name);
+                    if (state.subView === "form") renderBillForm();
+                    showToast("Photo saved for reuse.");
+                  }
+                );
+              }
+            });
+          });
+
+          Array.prototype.slice.call(mainContent.querySelectorAll("[data-saved-photo]")).forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              const saved = findSavedPhoto(btn.getAttribute("data-saved-photo"));
+              if (!saved) return;
+              syncDraftFromInputs();
+              state.formDraft.photo = saved.data;
+              renderBillForm();
+              showToast("Photo attached.");
+            });
+          });
+
+          if (removePhotoBtn) {
+            removePhotoBtn.addEventListener("click", function () {
+              syncDraftFromInputs();
+              state.formDraft.photo = "";
+              renderBillForm();
+            });
+          }
+
+          cancelBtn.addEventListener("click", function () {
+            if (state.editingBillId) {
+              openBillDetail(state.editingBillId);
+            } else {
+              setTab("bills");
+            }
+          });
+
+          formEl.addEventListener("submit", function (e) {
+            e.preventDefault();
+            syncDraftFromInputs();
+            const trimmedName = state.formDraft.name.trim();
+            const amt = parseFloat(state.formDraft.amount);
+            if (!trimmedName) {
+              showToast("Please enter a bill name.");
+              return;
+            }
+            if (Number.isNaN(amt) || amt < 0) {
+              showToast("Please enter a valid dollar amount.");
+              return;
+            }
+
+            if (state.editingBillId) {
+              const idx = state.data.bills.findIndex(function (b) { return b.id === state.editingBillId; });
+              if (idx !== -1) {
+                state.data.bills[idx] = {
+                  id: state.editingBillId,
+                  name: trimmedName,
+                  amount: amt,
+                  moneyOnSideDate: state.formDraft.moneyOnSideDate,
+                  dueDate: state.formDraft.dueDate,
+                  notes: state.formDraft.notes.trim(),
+                  photo: state.formDraft.photo
+                };
+                saveData();
+                openSaveModal(function () { openBillDetail(state.editingBillId); });
+                return;
+              }
+            }
+
+            const newBill = {
+              id: makeId(),
+              name: trimmedName,
+              amount: amt,
+              moneyOnSideDate: state.formDraft.moneyOnSideDate,
+              dueDate: state.formDraft.dueDate,
+              notes: state.formDraft.notes.trim(),
+              photo: state.formDraft.photo
+            };
+            state.data.bills.push(newBill);
+            saveData();
+            openSaveModal(function () { openBillDetail(newBill.id); });
+          });
+        }
+
+        // Render Main Calendar Tab
+        function renderCalendarTab() {
+          const year = state.calYear;
+          const month = state.calMonth;
+          const cells = getMonthGridCells(year, month);
+          const todayIso = toISODate(todayStart());
+
+          const billDates = {};
+          state.data.bills.forEach(function (b) {
+            if (b.dueDate) billDates[b.dueDate] = true;
+            if (b.moneyOnSideDate) billDates[b.moneyOnSideDate] = true;
+          });
+
+          let workCount = 0;
+          let offCount = 0;
+          let paydayCount = 0;
+          const monthPrefix = year + "-" + String(month + 1).padStart(2, "0") + "-";
+          Object.keys(state.data.calendar).forEach(function (iso) {
+            if (iso.indexOf(monthPrefix) === 0) {
+              const e = state.data.calendar[iso];
+              if (e.status === "WORK") workCount++;
+              if (e.status === "OFF") offCount++;
+              if (e.payday) paydayCount++;
+            }
+          });
+
+          let html =
+            '<div class="calendar-layout">' +
+              '<div class="cal-header-bar">' +
+                '<h2 class="cal-month-title">' + MONTHS[month] + " " + year + "</h2>" +
+                '<div class="cal-nav-group">' +
+                  '<button id="calPrevBtn" class="cal-nav-btn" type="button" aria-label="Previous month">' +
+                    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>' +
+                  "</button>" +
+                  '<button id="calTodayBtn" class="cal-nav-btn" type="button">Today</button>' +
+                  '<button id="calNextBtn" class="cal-nav-btn" type="button" aria-label="Next month">' +
+                    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>' +
+                  "</button>" +
+                "</div>" +
+              "</div>" +
+
+              '<div class="cal-legend-row">' +
+                '<div class="cal-legend-items">' +
+                  '<span class="badge-pill badge-off">OFF</span>' +
+                  '<span class="badge-pill badge-work">WORK</span>' +
+                  '<span class="badge-pill badge-payday">\uD83D\uDCB0 PAYDAY</span>' +
+                "</div>" +
+                '<div class="cal-counts">' +
+                  workCount + "W · " + offCount + "O · " + paydayCount + "P" +
+                "</div>" +
+              "</div>" +
+
+              '<div class="cal-grid-card">' +
+                '<div class="cal-weekdays">' +
+                  WEEKDAYS_SHORT.map(function (w) {
+                    return '<div class="cal-weekday">' + w + "</div>";
+                  }).join("") +
+                "</div>" +
+                '<div class="cal-days">';
+
+          cells.forEach(function (c) {
+            const entry = state.data.calendar[c.iso];
+            let cls = "cal-cell";
+            if (!c.inMonth) cls += " outside";
+            if (c.iso === todayIso) cls += " today";
+
+            html +=
+              '<button class="' + cls + '" type="button" data-cal-date="' + c.iso + '" aria-label="' + escapeHtml(formatDayModalTitle(c.iso)) + '">' +
+                '<div class="cal-cell-top">' +
+                  '<span class="cal-day-num">' + c.day + "</span>" +
+                  (billDates[c.iso] ? '<span class="cal-bill-marker" title="Bill milestone"></span>' : "") +
+                "</div>" +
+                '<div class="cal-badges">' + renderEntryBadgesHtml(entry) + "</div>" +
+              "</button>";
+          });
+
+          html += "</div></div></div>";
+
+          mainContent.innerHTML = html;
+
+          document.getElementById("calPrevBtn").addEventListener("click", function () {
+            state.calMonth -= 1;
+            if (state.calMonth < 0) {
+              state.calMonth = 11;
+              state.calYear -= 1;
+            }
+            render();
+          });
+
+          document.getElementById("calNextBtn").addEventListener("click", function () {
+            state.calMonth += 1;
+            if (state.calMonth > 11) {
+              state.calMonth = 0;
+              state.calYear += 1;
+            }
+            render();
+          });
+
+          document.getElementById("calTodayBtn").addEventListener("click", function () {
+            const t = todayStart();
+            state.calYear = t.getFullYear();
+            state.calMonth = t.getMonth();
+            render();
+          });
+
+          Array.prototype.slice.call(mainContent.querySelectorAll("[data-cal-date]")).forEach(function (cell) {
+            cell.addEventListener("click", function () {
+              openDayModal(cell.getAttribute("data-cal-date"));
+            });
+          });
+        }
+
+        // Day Modal Logic (WORK & OFF mutually exclusive; PAYDAY combinable with either)
+        function openDayModal(iso, mode) {
+          state.modalDate = iso;
+          state.modalMode = mode === "bill" ? "bill" : "calendar";
+          dayModalTitle.textContent = formatDayModalTitle(iso);
+          dayModalSubtitle.textContent = state.modalMode === "bill"
+            ? "Set this day for the bill you are editing"
+            : "Toggle schedule badges for this day";
+          renderDayModalBody();
+          dayModalBackdrop.classList.add("open");
+        }
+
+        function closeDayModal() {
+          dayModalBackdrop.classList.remove("open");
+          state.modalDate = null;
+          state.modalMode = "calendar";
+        }
+
+        function setDayEntry(iso, status, payday) {
+          if (!status && !payday) {
+            delete state.data.calendar[iso];
+          } else {
+            state.data.calendar[iso] = { status: status, payday: payday };
+          }
+          saveData();
+          renderDayModalBody();
+          render();
+        }
+
+        function renderDayModalBody() {
+          const iso = state.modalDate;
+          if (!iso) return;
+          const entry = state.data.calendar[iso] || { status: null, payday: false };
+          const isOff = entry.status === "OFF";
+          const isWork = entry.status === "WORK";
+          const isPayday = Boolean(entry.payday);
+          const billMode = state.modalMode === "bill";
+          const draft = billMode ? state.formDraft : null;
+
+          let html = "";
+
+          // Opened from the bill form: the two taps set the dates being edited.
+          if (billMode && draft) {
+            const isDue = draft.dueDate === iso;
+            const isSide = draft.moneyOnSideDate === iso;
+            html +=
+              '<div class="day-bill-actions">' +
+                '<button id="setDueBtn" class="day-bill-btn is-due" type="button" aria-pressed="' + isDue + '">' +
+                  '<span class="day-bill-label">Bill Due</span>' +
+                  '<span class="day-bill-val">' + escapeHtml(isDue ? "Set to this day" : "Tap to set") + "</span>" +
+                "</button>" +
+                '<button id="setSideBtn" class="day-bill-btn is-side" type="button" aria-pressed="' + isSide + '">' +
+                  '<span class="day-bill-label">Money on the Side</span>' +
+                  '<span class="day-bill-val">' + escapeHtml(isSide ? "Set to this day" : "Tap to set") + "</span>" +
+                "</button>" +
+                '<span class="day-bill-hint">Tap again to clear. Both can share a day.</span>' +
+              "</div>";
+          }
+
+          html +=
+            '<div class="toggle-list">' +
+              '<button id="toggleOffBtn" class="day-toggle-btn is-off" type="button" aria-pressed="' + isOff + '">' +
+                '<div class="day-toggle-left">' +
+                  '<span class="badge-pill badge-off">OFF</span>' +
+                  '<span class="day-toggle-hint">Day off (replaces WORK)</span>' +
+                "</div>" +
+                '<span class="switch-track"><span class="switch-thumb"></span></span>' +
+              "</button>" +
+
+              '<button id="toggleWorkBtn" class="day-toggle-btn is-work" type="button" aria-pressed="' + isWork + '">' +
+                '<div class="day-toggle-left">' +
+                  '<span class="badge-pill badge-work">WORK</span>' +
+                  '<span class="day-toggle-hint">Work shift (replaces OFF)</span>' +
+                "</div>" +
+                '<span class="switch-track"><span class="switch-thumb"></span></span>' +
+              "</button>" +
+
+              '<button id="togglePaydayBtn" class="day-toggle-btn is-payday" type="button" aria-pressed="' + isPayday + '">' +
+                '<div class="day-toggle-left">' +
+                  '<span class="badge-pill badge-payday">\uD83D\uDCB0 PAYDAY</span>' +
+                  '<span class="day-toggle-hint">Combines with OFF or WORK</span>' +
+                "</div>" +
+                '<span class="switch-track"><span class="switch-thumb"></span></span>' +
+              "</button>" +
+            "</div>";
+
+          const matchingBills = state.data.bills.filter(function (b) {
+            if (billMode && draft) return b.id !== state.editingBillId && (b.dueDate === iso || b.moneyOnSideDate === iso);
+            return b.dueDate === iso || b.moneyOnSideDate === iso;
+          });
+
+          if (matchingBills.length > 0) {
+            html += '<div class="modal-bills-list"><div class="modal-bills-heading">Bills on this date</div>';
+            matchingBills.forEach(function (b) {
+              const tags = [];
+              if (b.moneyOnSideDate === iso) tags.push("Money on the Side");
+              if (b.dueDate === iso) tags.push("Bill Due");
+              html +=
+                '<button class="modal-bill-chip" type="button" data-modal-bill="' + escapeHtml(b.id) + '">' +
+                  "<span><strong>" + escapeHtml(b.name) + "</strong> · " + escapeHtml(tags.join(" & ")) + "</span>" +
+                  '<span class="mono">' + escapeHtml(formatMoney(b.amount)) + "</span>" +
+                "</button>";
+            });
+            html += "</div>";
+          }
+
+          html += '<button id="dayModalDoneBtn" class="btn btn-primary btn-full" type="button">Done</button>';
+
+          dayModalBody.innerHTML = html;
+
+          function setDraftDate(field) {
+            if (formDraftSync) formDraftSync();
+            const current = state.formDraft ? state.formDraft[field] : "";
+            const next = current === iso ? "" : iso;
+            if (state.formDraft) state.formDraft[field] = next;
+            renderDayModalBody();
+            if (state.subView === "form") render();
+          }
+
+          if (billMode && draft) {
+            document.getElementById("setDueBtn").addEventListener("click", function () {
+              setDraftDate("dueDate");
+            });
+            document.getElementById("setSideBtn").addEventListener("click", function () {
+              setDraftDate("moneyOnSideDate");
+            });
+          }
+
+          document.getElementById("toggleOffBtn").addEventListener("click", function () {
+            const nextStatus = isOff ? null : "OFF";
+            setDayEntry(iso, nextStatus, isPayday);
+          });
+
+          document.getElementById("toggleWorkBtn").addEventListener("click", function () {
+            const nextStatus = isWork ? null : "WORK";
+            setDayEntry(iso, nextStatus, isPayday);
+          });
+
+          document.getElementById("togglePaydayBtn").addEventListener("click", function () {
+            setDayEntry(iso, entry.status, !isPayday);
+          });
+
+          document.getElementById("dayModalDoneBtn").addEventListener("click", closeDayModal);
+
+          Array.prototype.slice.call(dayModalBody.querySelectorAll("[data-modal-bill]")).forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              const billId = btn.getAttribute("data-modal-bill");
+              closeDayModal();
+              openBillDetail(billId);
+            });
+          });
+        }
+
+        dayModalClose.addEventListener("click", closeDayModal);
+        dayModalBackdrop.addEventListener("click", function (e) {
+          if (e.target === dayModalBackdrop) closeDayModal();
+        });
+
+        function getSyncDisplayInfo() {
+          if (state.syncState === "synced") {
+            return { label: "Synced", cls: "is-synced" };
+          }
+          if (state.syncState === "syncing") {
+            return { label: "Syncing changes...", cls: "is-warn" };
+          }
+          if (state.syncState === "connecting") {
+            return { label: "Connecting...", cls: "is-warn" };
+          }
+          if (state.syncState === "offline") {
+            return { label: "Offline (Cached locally)", cls: "is-warn" };
+          }
+          if (state.syncState === "error") {
+            return { label: "Sync error", cls: "is-error" };
+          }
+          return { label: "Not connected", cls: "is-muted" };
+        }
+
+        function renderHeaderAndSettingsSafe() {
+          renderHeader();
+          if (state.activeTab === "settings") {
+            const syncValEl = document.getElementById("settingsSyncStatusVal");
+            if (syncValEl) {
+              const info = getSyncDisplayInfo();
+              syncValEl.className = "settings-meta-val sync-status-line " + info.cls;
+              syncValEl.textContent = info.label;
+            }
+          }
+        }
+
+        // Render Settings Tab (JSON Export/Import, Sync Status, & Reset Data — no password/auto-lock)
+        function renderSavedPhotoManagerHtml() {
+          const saved = state.data.photos || [];
+          if (!saved.length) {
+            return '<p class="saved-photo-empty">No saved photos yet. Upload one on a bill and choose Save Photo.</p>';
+          }
+          return '<div class="saved-photo-list">' + saved.map(function (p) {
+            const usedBy = state.data.bills.filter(function (b) { return b.photo === p.data; }).length;
+            return (
+              '<div class="saved-photo-card">' +
+                '<img src="' + escapeHtml(p.data) + '" alt="" />' +
+                '<div class="saved-photo-meta">' +
+                  '<span class="saved-photo-name">' + escapeHtml(p.name || "Untitled") + "</span>" +
+                  '<span class="saved-photo-used">' + (usedBy ? "Used on " + usedBy + (usedBy === 1 ? " bill" : " bills") : "Not in use") + "</span>" +
+                "</div>" +
+                '<button type="button" class="saved-photo-delete" data-delete-saved-photo="' + escapeHtml(p.id) + '">Delete</button>' +
+              "</div>"
+            );
+          }).join("") + "</div>";
+        }
+
+        function renderSettingsTab() {
+          const rawStr = localStorage.getItem(STORAGE_KEY) || "";
+          const kb = (new Blob([rawStr]).size / 1024).toFixed(1);
+          const calCount = Object.keys(state.data.calendar).length;
+          const syncInfo = getSyncDisplayInfo();
+          const lastSyncLabel = state.lastSyncedAt
+            ? new Date(state.lastSyncedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            : "—";
+
+          const html =
+            '<div class="settings-stack">' +
+              '<div class="panel">' +
+                '<h2 class="settings-title">Sync &amp; Storage Status</h2>' +
+                '<div class="settings-meta-list">' +
+                  '<div class="settings-meta-item">' +
+                    '<span class="settings-meta-label">Local Storage</span>' +
+                    '<span class="settings-meta-val sync-status-line is-synced">' + escapeHtml(state.localStatus) + " · " + kb + " KB</span>" +
+                  "</div>" +
+                  '<div class="settings-meta-item">' +
+                    '<span class="settings-meta-label">Cloud Sync</span>' +
+                    '<span id="settingsSyncStatusVal" class="settings-meta-val sync-status-line ' + syncInfo.cls + '">' + escapeHtml(syncInfo.label) + "</span>" +
+                  "</div>" +
+                  '<div class="settings-meta-item">' +
+                    '<span class="settings-meta-label">Saved Bills / Marked Days</span>' +
+                    '<span class="settings-meta-val">' + state.data.bills.length + (state.data.bills.length === 1 ? " bill" : " bills") + " · " + calCount + (calCount === 1 ? " day" : " days") + "</span>" +
+                  "</div>" +
+                  '<div class="settings-meta-item">' +
+                    '<span class="settings-meta-label">Last Cloud Sync</span>' +
+                    '<span class="settings-meta-val">' + escapeHtml(lastSyncLabel) + "</span>" +
+                  "</div>" +
+                "</div>" +
+                (state.syncMessage
+                  ? '<p class="sync-note">' + escapeHtml(state.syncMessage) + "</p>"
+                  : '<p class="sync-note">Every device signed in as you shares the same bills and calendar.</p>') +
+              "</div>" +
+
+              '<div class="panel">' +
+                '<h2 class="settings-title">Backup &amp; Restore</h2>' +
+                '<p class="settings-desc">Export all bills, custom photo icons, saved photos, and calendar entries to a JSON file, or restore from a previous backup.</p>' +
+                '<div class="settings-btn-row">' +
+                  '<button id="exportJsonBtn" class="btn btn-primary" type="button" style="flex:1;">Export JSON Backup</button>' +
+                  '<button id="importJsonBtn" class="btn btn-secondary" type="button" style="flex:1;">Import JSON Backup</button>' +
+                  '<input id="importFileInput" class="file-input-hidden" type="file" accept=".json,application/json" />' +
+                "</div>" +
+              "</div>" +
+
+              '<div class="panel">' +
+                '<h2 class="settings-title">Saved Photos</h2>' +
+                '<p class="settings-desc">Pictures you kept when uploading a bill icon. Tap a bill\'s Upload Photo to reuse one, or delete them here.</p>' +
+                renderSavedPhotoManagerHtml() +
+              "</div>" +
+
+              '<div class="panel">' +
+                '<h2 class="settings-title">Fire Tablet App</h2>' +
+                '<p class="settings-desc">Install Ace Finance on the Fire HD 10 as a real app: download the APK on the tablet, allow installs from Silk, then open it. Pair it here first so it skips the sign-in prompt.</p>' +
+                '<div id="deviceListBox"></div>' +
+                '<div class="settings-btn-row" style="margin-top: 10px;">' +
+                  '<button id="pairDeviceBtn" class="btn btn-primary" type="button" style="flex:1;">Show a pairing code</button>' +
+                  '<a class="btn btn-secondary" href="ace-finance.apk" download style="flex:1; text-align:center;">Download .apk</a>' +
+                "</div>" +
+                '<div id="pairCodeBox"></div>' +
+                '<p class="pair-code-sub" style="margin-top:10px;">Code not showing? <a href="/pair" style="color:var(--accent-bright);">Open the pairing page</a>.</p>' +
+              "</div>" +
+
+              '<div class="panel">' +
+                '<h2 class="settings-title">Reset Data</h2>' +
+                '<p class="settings-desc">Clear all bills and calendar entries everywhere, including your other devices. This cannot be undone unless you have a JSON backup.</p>' +
+                '<button id="resetDataBtn" class="btn btn-danger btn-full" type="button">Reset All Data</button>' +
+              "</div>" +
+            "</div>";
+
+          mainContent.innerHTML = html;
+
+          Array.prototype.slice.call(mainContent.querySelectorAll("[data-delete-saved-photo]")).forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              askRemoveSavedPhoto(btn.getAttribute("data-delete-saved-photo"));
+            });
+          });
+
+          document.getElementById("exportJsonBtn").addEventListener("click", function () {
+            const payload = {
+              app: "Ace Finance",
+              version: 1,
+              exportedAt: new Date().toISOString(),
+              roomId: state.roomId,
+              bills: state.data.bills,
+              calendar: state.data.calendar,
+              photos: state.data.photos
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "ace-finance-backup-" + toISODate(todayStart()) + ".json";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("JSON backup exported.");
+          });
+
+          const importFileInput = document.getElementById("importFileInput");
+          document.getElementById("importJsonBtn").addEventListener("click", function () {
+            importFileInput.click();
+          });
+
+          importFileInput.addEventListener("change", function () {
+            const file = importFileInput.files && importFileInput.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (ev) {
+              try {
+                const parsed = JSON.parse(String(ev.target.result));
+                if (!parsed || (!Array.isArray(parsed.bills) && typeof parsed.calendar !== "object")) {
+                  showToast("Invalid Ace Finance backup file.");
+                  return;
+                }
+                const cleaned = sanitizeData(parsed);
+                openConfirmModal(
+                  "Restore Backup",
+                  "Replace current data with " + cleaned.bills.length + " bills, " +
+                    Object.keys(cleaned.calendar).length + " calendar entries and " +
+                    cleaned.photos.length + " saved photos?",
+                  "Restore",
+                  false,
+                  function () {
+                    state.data = cleaned;
+                    saveData();
+                    showToast("Backup restored.");
+                    setTab("bills");
+                  }
+                );
+              } catch (err) {
+                showToast("Could not parse JSON file.");
+              } finally {
+                importFileInput.value = "";
+              }
+            };
+            reader.readAsText(file);
+          });
+
+          // Devices panel: pair a tablet with a short code, or forget one.
+          const deviceListBox = document.getElementById("deviceListBox");
+          const pairCodeBox = document.getElementById("pairCodeBox");
+
+          function formatDeviceWhen(iso) {
+            if (!iso) return "never used";
+            const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) return "never used";
+            return "last used " + d.toLocaleDateString([], { month: "short", day: "numeric" }) +
+              " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          }
+
+          async function loadDevices() {
+            if (!deviceListBox) return;
+            try {
+              const res = await fetch("/api/device/list", { cache: "no-store", headers: { Accept: "application/json" } });
+              const data = await res.json().catch(function () { return {}; });
+              const list = Array.isArray(data.devices) ? data.devices : [];
+              if (!list.length) {
+                deviceListBox.innerHTML = '<p class="sync-note">No tablets connected yet.</p>';
+                return;
+              }
+              deviceListBox.innerHTML = list.map(function (d) {
+                return '<div class="pair-device-row">' +
+                  '<div class="pair-device-meta">' +
+                    '<span class="pair-device-name">' + escapeHtml(d.label || "Tablet") + "</span>" +
+                    '<span class="pair-device-sub">' + escapeHtml(formatDeviceWhen(d.lastSeen || d.createdAt)) + "</span>" +
+                  "</div>" +
+                  '<button class="btn btn-danger" type="button" data-forget-device="' + escapeHtml(d.id) + '" style="min-height: 34px; padding: 0 12px; font-size: 12px;">Forget</button>' +
+                "</div>";
+              }).join("");
+
+              Array.prototype.slice.call(deviceListBox.querySelectorAll("[data-forget-device]")).forEach(function (btn) {
+                btn.addEventListener("click", async function () {
+                  const id = btn.getAttribute("data-forget-device");
+                  btn.disabled = true;
+                  await fetch("/api/device/" + encodeURIComponent(id), { method: "DELETE" }).catch(function () {});
+                  showToast("Tablet removed.");
+                  loadDevices();
+                });
+              });
+            } catch (err) {
+              deviceListBox.innerHTML = '<p class="sync-note">Could not load connected tablets.</p>';
+            }
+          }
+
+          const pairDeviceBtn = document.getElementById("pairDeviceBtn");
+          if (pairDeviceBtn) {
+            pairDeviceBtn.addEventListener("click", async function () {
+              pairCodeBox.innerHTML = '<p class="sync-note">Making a code…</p>';
+              try {
+                const res = await fetch("/api/device/code", { method: "POST", headers: { "Content-Type": "application/json" } });
+                const data = await res.json().catch(function () { return {}; });
+                if (!res.ok) {
+                  pairCodeBox.innerHTML = '<p class="sync-note">' + escapeHtml(data.error || "Could not make a code.") + "</p>";
+                  return;
+                }
+                pairCodeBox.innerHTML =
+                  '<div class="pair-code">' + escapeHtml(data.code) + "</div>" +
+                  '<p class="pair-code-sub">Type this into the Ace Finance app on the tablet. It works for an hour.</p>';
+                loadDevices();
+              } catch (err) {
+                pairCodeBox.innerHTML = '<p class="sync-note">Could not reach the server.</p>';
+              }
+            });
+          }
+
+          loadDevices();
+
+          document.getElementById("resetDataBtn").addEventListener("click", function () {
+            openConfirmModal(
+              "Reset All Data",
+              "Clear every bill and calendar badge on all your devices?",
+              "Reset Everything",
+              true,
+              function () {
+                state.data = { bills: [], calendar: {}, photos: [] };
+                saveData();
+                showToast("All data has been reset.");
+                render();
+              }
+            );
+          });
+        }
+
+        // Main Render Router
+        function render() {
+          renderHeader();
+          if (state.activeTab === "bills") {
+            if (state.subView === "detail") {
+              renderBillDetail();
+            } else if (state.subView === "form") {
+              renderBillForm();
+            } else {
+              renderBillsList();
+            }
+          } else if (state.activeTab === "calendar") {
+            renderCalendarTab();
+          } else {
+            renderSettingsTab();
+          }
+        }
+
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape") {
+            if (saveModalBackdrop.classList.contains("open")) {
+              closeSaveModal();
+            } else if (confirmModalBackdrop.classList.contains("open")) {
+              closeConfirmModal();
+            } else if (dueSoonModalBackdrop.classList.contains("open")) {
+              closeDueSoonModal();
+            } else if (dayModalBackdrop.classList.contains("open")) {
+              closeDayModal();
+            }
+          }
+        });
+
+        if ("serviceWorker" in navigator && window.isSecureContext) {
+          // Pick up a new deploy without a manual reload: check for a fresh worker
+          // whenever the app comes back to the foreground, and reload once the new
+          // worker takes over.
+          const hadController = Boolean(navigator.serviceWorker.controller);
+          navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
+            let reloading = false;
+            navigator.serviceWorker.addEventListener("controllerchange", function () {
+              if (reloading || !hadController) return;
+              reloading = true;
+              window.location.reload();
+            });
+            document.addEventListener("visibilitychange", function () {
+              if (document.visibilityState === "visible") {
+                reg.update().catch(function () {});
+              }
+            });
+          }).catch(function () {});
+        }
+
+        // ------------------------------------------------------------------
+        // Tablet host: the native app loads this page from a second host that is
+        // not behind Cloudflare Access. A paired-device cookie opens it; without
+        // one, the app asks for the code from Settings on the phone.
+        // ------------------------------------------------------------------
+        const pairGate = document.getElementById("pairGate");
+        const pairForm = document.getElementById("pairForm");
+        const pairCodeInput = document.getElementById("pairCodeInput");
+        const pairError = document.getElementById("pairError");
+        let deviceInfo = null;
+
+        function isTabletMode() {
+          return Boolean(deviceInfo && deviceInfo.tablet);
+        }
+
+        function showPairGate(message) {
+          if (!pairGate) return;
+          pairError.textContent = message || "";
+          pairGate.classList.add("open");
+          setTimeout(function () { pairCodeInput.focus(); }, 60);
+        }
+
+        function hidePairGate() {
+          if (pairGate) pairGate.classList.remove("open");
+        }
+
+        async function loadDeviceInfo() {
+          try {
+            const res = await fetch("/api/device/self", { cache: "no-store", headers: { Accept: "application/json" } });
+            if (!res.ok) return null;
+            return await res.json();
+          } catch (err) {
+            return null;
+          }
+        }
+
+        if (pairForm) {
+          pairForm.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            const raw = pairCodeInput.value.trim();
+            if (!raw) return;
+            pairError.textContent = "";
+            pairError.style.color = "";
+            try {
+              const res = await fetch("/api/device/redeem", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Accept: "application/json" },
+                body: JSON.stringify({ code: raw, label: "Fire tablet" })
+              });
+              const data = await res.json().catch(function () { return {}; });
+              if (!res.ok) {
+                pairError.textContent = data.error || "That code didn't work. Try a new one.";
+                return;
+              }
+              pairCodeInput.value = "";
+              hidePairGate();
+              deviceInfo = { tablet: true, device: data.device || { id: "paired" } };
+              document.body.setAttribute("data-tablet", "true");
+              showToast("Tablet connected.");
+              render();
+              startSync();
+            } catch (err) {
+              pairError.textContent = "Could not reach the server. Check the Wi-Fi connection.";
+            }
+          });
+        }
+
+        (async function boot() {
+          deviceInfo = LOCAL_ONLY ? null : await loadDeviceInfo();
+          if (deviceInfo && deviceInfo.tablet && !deviceInfo.device) {
+            showPairGate("");
+            return; // no data until this tablet is paired
+          }
+          if (deviceInfo && deviceInfo.tablet && deviceInfo.device) {
+            document.body.setAttribute("data-tablet", "true");
+          }
+          render();
+          startSync();
+        })();
+      })();
+    </script>
+  </body>
+</html>
