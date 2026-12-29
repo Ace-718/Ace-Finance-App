@@ -2211,6 +2211,79 @@
         const SYNC_API = "/api/state";
         const LOCAL_ONLY = location.hostname.endsWith("github.io");
         const SYNC_POLL_MS = 5000;
+        // On github.io the sync server lives behind a tunnel whose address is published
+        // in sync-endpoint.json next to this page. Data is encrypted in the browser with
+        // a passphrase ("sync code") so the tunnel and server only ever see ciphertext.
+        const SYNC_CODE_KEY = "ace_finance_sync_code_v1";
+        let syncRemote = null;
+        let syncCryptoKey = null;
+        let syncCryptoCode = "";
+
+        async function getSyncTarget() {
+          if (!LOCAL_ONLY) return { url: SYNC_API, remote: false };
+          if (syncRemote) return syncRemote;
+          const res = await fetch("sync-endpoint.json?t=" + Date.now(), { cache: "no-store" });
+          if (!res.ok) throw new Error("Sync server address not found");
+          const cfg = await res.json();
+          if (!cfg || !cfg.api) throw new Error("Sync server address not found");
+          syncRemote = { url: String(cfg.api).replace(/\/$/, "") + "/api/state", remote: true };
+          return syncRemote;
+        }
+
+        function getSyncCode() {
+          try { return (localStorage.getItem(SYNC_CODE_KEY) || "").trim(); } catch (e) { return ""; }
+        }
+
+        async function getSyncKey() {
+          const code = getSyncCode();
+          if (!code) return null;
+          if (syncCryptoKey && syncCryptoCode === code) return syncCryptoKey;
+          const material = await crypto.subtle.importKey(
+            "raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveKey"]
+          );
+          const key = await crypto.subtle.deriveKey(
+            { name: "PBKDF2", salt: new TextEncoder().encode("ace-finance-sync-v1"), iterations: 250000, hash: "SHA-256" },
+            material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+          );
+          syncCryptoKey = key;
+          syncCryptoCode = code;
+          return key;
+        }
+
+        function bytesToB64(bytes) {
+          let out = "";
+          for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i]);
+          return btoa(out);
+        }
+
+        function b64ToBytes(b64) {
+          const bin = atob(b64);
+          const out = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+          return out;
+        }
+
+        async function encryptState(doc) {
+          const key = await getSyncKey();
+          if (!key) throw new Error("No sync code on this device");
+          const iv = crypto.getRandomValues(new Uint8Array(12));
+          const plain = new TextEncoder().encode(JSON.stringify(doc));
+          const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, plain);
+          return { iv: bytesToB64(iv), ct: bytesToB64(new Uint8Array(ct)) };
+        }
+
+        async function decryptState(payload) {
+          const key = await getSyncKey();
+          if (!key) throw new Error("No sync code on this device");
+          try {
+            const plain = await crypto.subtle.decrypt(
+              { name: "AES-GCM", iv: b64ToBytes(payload.iv) }, key, b64ToBytes(payload.ct)
+            );
+            return JSON.parse(new TextDecoder().decode(plain));
+          } catch (e) {
+            throw new Error("Sync code does not match the synced data");
+          }
+        }
 
         const STORAGE_KEY = "ace_finance_data_v1";
         const ROOM_STORAGE_KEY = "ace_finance_room_id_v1";
@@ -2480,25 +2553,43 @@
         };
 
         async function fetchCloudState() {
-          const res = await fetch(SYNC_API + "?room=" + encodeURIComponent(state.roomId) + "&t=" + Date.now(), {
+          const target = await getSyncTarget();
+          const res = await fetch(target.url + "?room=" + encodeURIComponent(state.roomId) + "&t=" + Date.now(), {
             headers: { Accept: "application/json" },
             cache: "no-store"
           });
           if (!res.ok) throw new Error("Server returned " + res.status);
           const type = res.headers.get("content-type") || "";
           if (type.indexOf("application/json") === -1) throw new Error("Sign-in expired — reload the page.");
-          return res.json();
+          const body = await res.json();
+          if (!target.remote) return body;
+          if (!body.exists) return { exists: false, updatedAt: 0, bills: [], calendar: {}, photos: [] };
+          if (!getSyncCode()) throw new Error("Enter your sync code in Settings to load your bills");
+          const doc = await decryptState(body);
+          return {
+            exists: true,
+            updatedAt: Number(body.updatedAt) || 0,
+            bills: doc.bills || [],
+            calendar: doc.calendar || {},
+            photos: doc.photos || []
+          };
         }
 
         async function pushToCloud() {
-          const payload = {
-            roomId: state.roomId,
-            updatedAt: state.updatedAt,
+          const doc = {
             bills: state.data.bills,
             calendar: state.data.calendar,
             photos: state.data.photos
           };
-          const res = await fetch(SYNC_API + "?room=" + encodeURIComponent(state.roomId), {
+          const target = await getSyncTarget();
+          let payload;
+          if (target.remote) {
+            const enc = await encryptState(doc);
+            payload = { updatedAt: state.updatedAt, iv: enc.iv, ct: enc.ct };
+          } else {
+            payload = Object.assign({ roomId: state.roomId, updatedAt: state.updatedAt }, doc);
+          }
+          const res = await fetch(target.url + "?room=" + encodeURIComponent(state.roomId), {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
@@ -2554,12 +2645,6 @@
 
         async function syncTick() {
           if (sync.busy) return;
-          if (LOCAL_ONLY) {
-            state.syncState = "offline";
-            state.syncMessage = "This copy keeps your data on this device only.";
-            if (state.activeTab === "settings") render();
-            return;
-          }
           if (!navigator.onLine) {
             state.syncState = "offline";
             state.syncMessage = "Offline — changes are kept on this device until you reconnect.";
@@ -2568,6 +2653,12 @@
           }
           sync.busy = true;
           try {
+            if (LOCAL_ONLY && !getSyncCode()) {
+              state.syncState = "offline";
+              state.syncMessage = "Enter your sync code in Settings so this device shares your bills.";
+              if (state.activeTab === "settings") render();
+              return;
+            }
             const remote = await fetchCloudState();
             const remoteUpdatedAt = Number(remote.updatedAt) || 0;
 
@@ -2592,6 +2683,7 @@
             state.syncMessage = "";
             applyRemoteState(remote);
           } catch (err) {
+            syncRemote = null; // tunnel address may have changed; look it up again next tick
             state.syncState = "error";
             state.syncMessage = (err && err.message) ? err.message : "Could not reach the sync server.";
             if (state.activeTab === "settings") render();
@@ -2616,12 +2708,7 @@
           }
           persistToLocalStorage();
           if (isUserChange) {
-            if (LOCAL_ONLY) {
-              state.pendingSync = false;
-              state.lastSyncedAt = Date.now();
-              state.syncState = "offline";
-              state.syncMessage = "Saved on this device.";
-            } else if (navigator.onLine) {
+            if (navigator.onLine) {
               pushToCloud().then(function () {
                 state.pendingSync = false;
                 state.lastSyncedAt = Date.now();
@@ -2630,6 +2717,7 @@
                 persistToLocalStorage();
                 if (state.activeTab === "settings") render();
               }).catch(function (err) {
+                syncRemote = null;
                 state.syncState = navigator.onLine ? "error" : "offline";
                 state.syncMessage = navigator.onLine
                   ? ((err && err.message) ? err.message : "Could not reach the sync server.")
@@ -3934,6 +4022,9 @@
         });
 
         function getSyncDisplayInfo() {
+          if (LOCAL_ONLY && state.syncState === "synced" && !getSyncCode()) {
+            return { label: "Connected", cls: "is-synced" };
+          }
           if (state.syncState === "synced") {
             return { label: "Synced", cls: "is-synced" };
           }
@@ -4018,8 +4109,21 @@
                 "</div>" +
                 (state.syncMessage
                   ? '<p class="sync-note">' + escapeHtml(state.syncMessage) + "</p>"
-                  : '<p class="sync-note">Every device signed in as you shares the same bills and calendar.</p>') +
+                  : (LOCAL_ONLY
+                      ? '<p class="sync-note">' + (getSyncCode() ? "Every device with this sync code shares the same bills, calendar and photos." : "Enter a sync code below to share this device's bills with your other devices.") + "</p>"
+                      : '<p class="sync-note">Every device signed in as you shares the same bills and calendar.</p>')) +
               "</div>" +
+
+              (LOCAL_ONLY ?
+              '<div class="panel">' +
+                '<h2 class="settings-title">Sync Code</h2>' +
+                '<p class="settings-desc">Type the same code on each device (phone, tablet, computer) to share the same bills. The code never leaves this device — it only encrypts your data.</p>' +
+                '<div class="sync-room-form">' +
+                  '<input id="syncCodeInput" class="input" type="password" autocomplete="off" placeholder="Sync code" value="' + escapeHtml(getSyncCode()) + '" />' +
+                  '<button id="saveSyncCodeBtn" class="btn btn-primary" type="button">Save</button>' +
+                "</div>" +
+              "</div>"
+              : "") +
 
               '<div class="panel">' +
                 '<h2 class="settings-title">Backup &amp; Restore</h2>' +
@@ -4064,6 +4168,22 @@
               askRemoveSavedPhoto(btn.getAttribute("data-delete-saved-photo"));
             });
           });
+
+          const syncCodeBtn = document.getElementById("saveSyncCodeBtn");
+          if (syncCodeBtn) {
+            syncCodeBtn.addEventListener("click", function () {
+              const code = (document.getElementById("syncCodeInput").value || "").trim();
+              if (code.length < 6) { showToast("Use at least 6 characters."); return; }
+              try { localStorage.setItem(SYNC_CODE_KEY, code); } catch (e) {}
+              syncCryptoKey = null;
+              syncCryptoCode = "";
+              state.syncState = "connecting";
+              state.syncMessage = "";
+              showToast("Sync code saved.");
+              render();
+              syncTick();
+            });
+          }
 
           document.getElementById("exportJsonBtn").addEventListener("click", function () {
             const payload = {

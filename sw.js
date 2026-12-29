@@ -1,4 +1,4 @@
-const CACHE = 'ace-finance-v19';
+const CACHE = 'ace-finance-v20';
 // The app shell is cached on first successful navigation, not at install:
 // behind the sign-in lock, a bare fetch during install would land on the login page.
 // Icons now live on the public assets host; precaching them here would only
